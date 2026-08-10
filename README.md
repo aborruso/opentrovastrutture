@@ -21,10 +21,13 @@ I dati sono **PNE edizione 2025, anno di riferimento 2024**, e coprono **procedu
 
 ```bash
 uv tool install git+https://github.com/aborruso/opentrovastrutture
-opentrovastrutture sync                # scarica i dati e prepara il database: pochi secondi
 ```
 
-`sync` non interroga l'API di AGENAS: scarica i dati già estratti e pubblicati come [release](https://github.com/aborruso/opentrovastrutture/releases). In Parquet l'intero dataset sta in meno di due megabyte. L'estrazione completa richiede circa mezz'ora e un migliaio di richieste al server di AGENAS: la si fa una volta sola e se ne pubblica il risultato, invece di moltiplicare quel carico per ogni installazione.
+Non serve altro: al primo comando i dati vengono scaricati da soli, una volta, in una decina di secondi.
+
+Quei dati non arrivano dall'API di AGENAS ma dalle [release](https://github.com/aborruso/opentrovastrutture/releases) di questo repository, dove è pubblicato il risultato di un'estrazione già fatta: in Parquet l'intero dataset sta in poco più di due megabyte. L'estrazione completa richiede circa mezz'ora e un migliaio di richieste al server di AGENAS, e non ha senso moltiplicare quel carico per ogni installazione.
+
+`opentrovastrutture sync` riscarica i dati pubblicati quando ne esce una versione nuova.
 
 Per rifare l'estrazione dalla fonte — serve solo per aggiornare i dati pubblicati:
 

@@ -72,11 +72,26 @@ def _emetti(righe: list[tuple], colonne: list[str], titolo: str = "") -> None:
 
 
 def _con(db: Path | None = None):
+    """Connessione al database, scaricandolo al primo uso se non c'è ancora.
+
+    Chiedere all'utente di lanciare un comando di preparazione, per poi
+    scaricare due megabyte in sette secondi, è un attrito senza contropartita.
+    """
     try:
         return q.connetti(db)
-    except FileNotFoundError as e:
-        err.print(f"[red]{e}[/red]")
+    except FileNotFoundError:
+        pass
+    destinazione = db or q.percorso_db()
+    err.print("[dim]primo avvio: scarico i dati pubblicati (una sola volta)[/dim]")
+    try:
+        from .dati import scarica_pubblicati
+
+        _da_parquet(scarica_pubblicati(err.print), destinazione, riepiloga=False)
+    except Exception as e:
+        err.print(f"[red]impossibile preparare i dati: {e}[/red]")
+        err.print(f"[dim]riprovare con: opentrovastrutture sync   (oppure indicare {q.DB_ENV})[/dim]")
         raise typer.Exit(2) from None
+    return q.connetti(destinazione)
 
 
 @app.callback()
@@ -364,7 +379,7 @@ def sync(
     err.print(f"[green]database pronto:[/green] {db}")
 
 
-def _da_parquet(cartella: Path, db: Path) -> None:
+def _da_parquet(cartella: Path, db: Path, riepiloga: bool = True) -> None:
     """Costruisce il database dai Parquet pubblicati."""
     import duckdb
 
@@ -376,9 +391,12 @@ def _da_parquet(cartella: Path, db: Path) -> None:
     con = duckdb.connect(str(db))
     for t in TABELLE:
         con.execute(f"create table {t} as select * from read_parquet('{cartella / f'{t}.parquet'}')")
-        n = con.execute(f"select count(*) from {t}").fetchone()[0]
-        err.print(f"  {t:15} {n:>8,}")
-    err.print(f"[green]database pronto:[/green] {db}")
+        if riepiloga:
+            n = con.execute(f"select count(*) from {t}").fetchone()[0]
+            err.print(f"  {t:15} {n:>8,}")
+    con.close()
+    if riepiloga:
+        err.print(f"[green]database pronto:[/green] {db}")
 
 
 if __name__ == "__main__":
