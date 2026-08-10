@@ -73,9 +73,13 @@ opentrovastrutture vicino "Partinico" -i 124 --entro 40 --attese
 opentrovastrutture -o json attese --struttura 190332
 ```
 
-Interroga in tempo reale la Piattaforma Nazionale Liste di Attesa. **La copertura è molto parziale** — in una ricerca tipica si ottengono dati per una struttura su dieci o meno — e riguarda la **specialistica ambulatoriale**, non l'intervento cercato. Restituisce la distribuzione delle prenotazioni per classe di giorni, non la prima data disponibile.
+Interroga in tempo reale la Piattaforma Nazionale Liste di Attesa, che riguarda la **specialistica ambulatoriale** (visite ed esami), non l'intervento cercato.
 
-Non presentare mai questi numeri come «il tempo di attesa per l'intervento».
+Nella maggior parte delle ricerche su procedure chirurgiche le colonne resteranno vuote, e la ragione va spiegata a chi chiede: la PNLA copre molte strutture, ma sono in larga parte ambulatori e poliambulatori, non gli ospedali che operano. In Sicilia, per dire, le due fonti hanno 2 strutture in comune su 132.
+
+Restituisce la distribuzione delle prenotazioni per classe di giorni, non la prima data disponibile. Non presentare mai questi numeri come «il tempo di attesa per l'intervento».
+
+Il parametro `--limit` non è un filtro ma la dimensione della finestra di righe che il cruscotto restituisce: su una regione grande un limite basso fa sembrare assenti strutture che ci sono. Per una struttura specifica usa sempre `--struttura <cod_istituto>`.
 
 ## Come leggere i valori
 

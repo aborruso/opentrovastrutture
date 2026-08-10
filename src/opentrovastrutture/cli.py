@@ -194,43 +194,39 @@ def vicino(
     _emetti(righe, colonne, info[0] if info else "", essenziali)
 
 
-def _aggiungi_attese(righe: list[tuple], colonne: list[str]) -> tuple[list[tuple], list[str]]:
-    """Affianca alle strutture i dati di attesa della PNLA, dove esistono.
+def _aggiungi_attese(righe: list[tuple], colonne: list[str], massimo: int = 12
+                    ) -> tuple[list[tuple], list[str]]:
+    """Affianca alle strutture i loro dati di attesa nella PNLA.
 
-    Il collegamento è il codice ministeriale: `struttapp` nella PNLA è lo stesso
-    `cod_istituto` di Trova Strutture. La copertura però è molto parziale — la
-    PNLA valorizza la struttura solo per una minoranza di righe — quindi per la
-    maggior parte delle strutture le colonne restano vuote.
+    Si interroga una struttura alla volta invece di scaricare l'intera regione:
+    il servizio restituisce le righe a finestre, e su una regione grande una
+    finestra qualsiasi ne lascia fuori la maggior parte, facendo sembrare
+    assente un dato che c'e'. Una query per struttura costa circa un secondo ed
+    e' completa.
     """
     from .pnla import PnlaNonDisponibile, contesto, interroga
 
     i_ist = colonne.index("cod_istituto")
-    i_reg = colonne.index("regione")
-    regioni = {r[i_reg] for r in righe if r[i_reg]}
-    cercati = {r[i_ist] for r in righe if r[i_ist]}
+    codici = [r[i_ist] for r in righe if r[i_ist]][:massimo]
+    if len(righe) > massimo:
+        err.print(f"[dim]attese cercate per le prime {massimo} strutture[/dim]")
 
-    conteggi: dict[str, list[int]] = {}
+    conteggi: dict[str, tuple[int, int]] = {}
     try:
         ctx = contesto()
-        # una chiamata per regione, invece di una per struttura
-        for regione in regioni:
-            _, attese = interroga(ctx, regione=regione, limite=3000)
-            for struttura, _, prestazione, _, prenotazioni in attese:
-                if struttura in cercati:
-                    voce = conteggi.setdefault(struttura, [set(), 0])
-                    voce[0].add(prestazione)
-                    voce[1] += prenotazioni or 0
+        for codice in codici:
+            _, attese = interroga(ctx, struttura=codice, limite=5000)
+            prestazioni = {a[2] for a in attese if a[0] == codice}
+            prenotazioni = sum(a[4] or 0 for a in attese if a[0] == codice)
+            if prestazioni:
+                conteggi[codice] = (len(prestazioni), prenotazioni)
     except PnlaNonDisponibile as e:
         err.print(f"[yellow]dati di attesa non recuperati: {e}[/yellow]")
         return righe, colonne
 
-    trovate = len(conteggi)
-    err.print(f"[dim]PNLA: dati di attesa per {trovate} strutture su {len(cercati)}. "
-              f"Dettaglio con: opentrovastrutture attese --struttura <cod_istituto>[/dim]")
-    fuori = []
-    for r in righe:
-        voce = conteggi.get(r[i_ist])
-        fuori.append(tuple(r) + ((len(voce[0]), voce[1]) if voce else (None, None)))
+    err.print(f"[dim]PNLA: dati per {len(conteggi)} strutture su {len(codici)} interrogate. "
+              f"Dettaglio: opentrovastrutture attese --struttura <cod_istituto>[/dim]")
+    fuori = [tuple(r) + conteggi.get(r[i_ist], (None, None)) for r in righe]
     return fuori, colonne + ["pnla_prestazioni", "pnla_prenotazioni"]
 
 
