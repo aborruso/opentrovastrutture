@@ -20,11 +20,19 @@ I dati sono **PNE edizione 2025, anno di riferimento 2024**, e coprono **procedu
 ## Installazione
 
 ```bash
-uv tool install opentrovastrutture     # oppure, dal sorgente: uv tool install .
-opentrovastrutture sync                # scarica i dati e costruisce il database locale (~25 min)
+uv tool install git+https://github.com/aborruso/opentrovastrutture
+opentrovastrutture sync                # scarica i dati e prepara il database: pochi secondi
 ```
 
-`sync` cerca il database in `./data/out/trovastrutture.duckdb`, poi in `~/.local/share/opentrovastrutture/`. Si può indicare un percorso esplicito con la variabile d'ambiente `OPENTROVASTRUTTURE_DB`.
+`sync` non interroga l'API di AGENAS: scarica i dati già estratti e pubblicati come [release](https://github.com/aborruso/opentrovastrutture/releases). In Parquet l'intero dataset sta in meno di due megabyte. L'estrazione completa richiede circa mezz'ora e un migliaio di richieste al server di AGENAS: la si fa una volta sola e se ne pubblica il risultato, invece di moltiplicare quel carico per ogni installazione.
+
+Per rifare l'estrazione dalla fonte — serve solo per aggiornare i dati pubblicati:
+
+```bash
+opentrovastrutture sync --da-api       # ~76 MB, circa mezz'ora
+```
+
+Il database viene cercato in `./data/out/trovastrutture.duckdb`, poi in `~/.local/share/opentrovastrutture/`. Si può indicare un percorso esplicito con la variabile d'ambiente `OPENTROVASTRUTTURE_DB`.
 
 ## Uso
 

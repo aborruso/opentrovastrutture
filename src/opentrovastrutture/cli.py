@@ -245,8 +245,7 @@ def esporta(
     """Esporta le tabelle in CSV e Parquet, più le strutture in GeoJSON."""
     con = _con()
     cartella.mkdir(parents=True, exist_ok=True)
-    tabelle = ["strutture", "misure", "indicatori", "macroaree", "parole_chiave",
-               "distretti", "territoriale"]
+    from .dati import TABELLE as tabelle
     for t in tabelle:
         for formato, opzioni in (("csv", "(format csv, header true)"), ("parquet", "(format parquet)")):
             con.execute(f"copy {t} to '{cartella / f'{t}.{formato}'}' {opzioni}")
