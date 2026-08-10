@@ -143,6 +143,8 @@ macroarea (pid) → parola chiave (term) → api-list-indicatori → cod_indicat
 
 **5. Doppioni nel dato di origine.** Su 87.776 righe restituite dall'API, 194 combinazioni (indicatore, struttura, stabilimento) compaiono più volte, quasi sempre con valore identico; salgono a 207 se si ignora lo stabilimento. Nel database prodotto da questo progetto sono deduplicate: il conteggio riguarda l'API, non il dataset esportato.
 
+**6. `indicazione_tasso` (la direzione desiderata) può essere sbagliata.** L'indicatore 640, «Frattura del collo del femore - intervento chirurgico < 48hh», è la percentuale di pazienti operati entro 48 ore: media nazionale 59,9% su 624 strutture, riferimento 60,49, e lo standard ministeriale chiede di stare **almeno al 60%**. Il campo dichiara però `sotto`. Il suo gemello, l'indicatore 42 («intervento chirurgico < 2gg»), dichiara correttamente `sopra` ma non ha misure associate. Chi usa il campo alla lettera classifica come peggiore della media un ospedale che opera l'85% dei pazienti entro 48 ore, cioè uno dei migliori. Su 412 indicatori, 290 hanno il campo nullo, 20 vuoto, 94 `sotto` e 8 `sopra`.
+
 ## Riproduzione
 
 L'estrazione completa è nel modulo `opentrovastrutture.estrazione`, idempotente: i file già scaricati non vengono richiesti di nuovo, così un'estrazione interrotta riprende da dove si era fermata.

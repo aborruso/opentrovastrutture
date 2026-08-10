@@ -1,0 +1,125 @@
+---
+name: trova-strutture-sanitarie
+description: Trova dove farsi operare in Italia per una procedura ospedaliera, con volumi, esiti a confronto con la media nazionale, distanza, telefono per prenotare e CUP regionale. Usa questa skill quando qualcuno chiede dove operarsi o dove ricoverarsi, quale ospedale sceglie per un intervento, quanti interventi fa una struttura, se un reparto ha buoni esiti, dove si fa una protesi d'anca o di ginocchio, un intervento per tumore, un parto cesareo, un bypass; e quando chiede i tempi di attesa di una struttura per una visita o un esame. Copre anche RSA, hospice, consultori, SerD e distretti sanitari. Non copre la prenotazione né la disponibilità di posti.
+license: MIT
+compatibility: Richiede la CLI opentrovastrutture (uv tool install git+https://github.com/aborruso/opentrovastrutture) e accesso a internet al primo uso
+metadata:
+  fonte: AGENAS — Trova Strutture (PNE ed. 2025) e Piattaforma Nazionale Liste di Attesa
+  progetto: https://github.com/aborruso/opentrovastrutture
+---
+
+# Trovare dove farsi operare
+
+Questa skill guida l'uso della CLI `opentrovastrutture`, che interroga i dati del Programma Nazionale Esiti pubblicati da AGENAS: per ogni procedura ospedaliera, quali strutture la eseguono, quante ne fanno all'anno, con quali esiti rispetto alla media nazionale, dove sono e come si contattano.
+
+Se la CLI non è installata: `uv tool install git+https://github.com/aborruso/opentrovastrutture`. I dati si scaricano da soli al primo comando, in una decina di secondi.
+
+## La regola che non si può violare
+
+**Non tutti gli indicatori dicono dove si viene operati.** Il campo `unita_analisi` distingue due cose profondamente diverse:
+
+- `ospedale` — la misura è riferita alla struttura che esegue la prestazione. Serve a scegliere dove andare.
+- `asl` — la misura è riferita all'azienda sanitaria **di residenza dei pazienti**, e descrive quanto si ricoverano i residenti di quel territorio. **Non dice nulla su dove ci si opera.**
+
+Un indicatore `asl` non va mai usato per consigliare una struttura. L'appendicectomia, per esempio, in questi dati è misurata per ASL: suggerire l'ATS di Milano come luogo dove operarsi di appendicite sarebbe un errore grave.
+
+La CLI protegge da questo errore — esclude per default gli indicatori `asl` e avvisa su stderr — ma se un comando restituisce righe con `unita_analisi = asl`, vanno presentate per quello che sono: dati di ospedalizzazione territoriale, non una lista di ospedali.
+
+## Il flusso
+
+### 1. Individuare l'indicatore
+
+```bash
+opentrovastrutture -o json cerca "protesi anca"
+```
+
+Restituisce gli indicatori disponibili con `cod_indicatore`, `tipo` (`volume`, `tasso`, `tempo_medio`, `info_agg`), `unita_analisi` e numero di strutture.
+
+Per una stessa prestazione ci sono di solito un indicatore di **volume** (quanti interventi) e uno o più di **esito** (riammissioni, revisioni, mortalità). Usali insieme: il volume da solo dice quanto una struttura è esperta, non quanto va bene.
+
+Se la ricerca non restituisce nulla, prova sinonimi (`"tumore polmone"`, `"frattura femore"`, `"parto cesareo"`) o una sola parola. La ricerca richiede che **tutte** le parole siano presenti, in qualsiasi ordine.
+
+### 2. Trovare le strutture
+
+```bash
+opentrovastrutture -o json vicino "Bagheria" -i 124 --entro 40
+```
+
+Ordina per distanza dal comune indicato. Il raggio va scelto con criterio: partire da 30 km e allargare se i risultati sono pochi, dichiarando l'ampliamento.
+
+Se il nome del comune è ambiguo, la CLI elenca i candidati con il **codice ISTAT**, che si può passare al posto del nome (`vicino 082006 -i 124`).
+
+Senza vincolo geografico, per la classifica nazionale:
+
+```bash
+opentrovastrutture -o json strutture 124 --regione sicilia --limit 20
+```
+
+Opzione `--solo-pubbliche` per escludere le private accreditate. Attenzione: le private accreditate presenti in questi dati **erogano in regime SSN**, quindi escluderle riduce le opzioni del paziente senza motivo, a meno che non sia lui a chiederlo.
+
+### 3. Contatti e scheda
+
+```bash
+opentrovastrutture -o json struttura 1729
+opentrovastrutture -o json struttura 1729 --prestazioni
+```
+
+La scheda contiene `telefono_prenotazioni`, `link_cup` (il CUP della regione), `pec`, `link_liste_attesa` (la pagina regionale di monitoraggio dei tempi), `carta_servizi`. Sono i dati con cui una persona può agire davvero: vanno sempre riportati.
+
+### 4. Tempi di attesa (facoltativo)
+
+```bash
+opentrovastrutture vicino "Partinico" -i 124 --entro 40 --attese
+opentrovastrutture -o json attese --struttura 190332
+```
+
+Interroga in tempo reale la Piattaforma Nazionale Liste di Attesa. **La copertura è molto parziale** — in una ricerca tipica si ottengono dati per una struttura su dieci o meno — e riguarda la **specialistica ambulatoriale**, non l'intervento cercato. Restituisce la distribuzione delle prenotazioni per classe di giorni, non la prima data disponibile.
+
+Non presentare mai questi numeri come «il tempo di attesa per l'intervento».
+
+## Come leggere i valori
+
+`valore` è la misura della struttura; `valore_italia` il riferimento nazionale, quando esiste.
+
+Il campo `direzione_desiderata` dovrebbe dire se è meglio stare sotto o sopra il riferimento, ma **è inaffidabile e va sempre verificato con il senso dell'indicatore**. Esempio accertato: l'indicatore 640, «Frattura del collo del femore - intervento chirurgico < 48hh», è la percentuale di pazienti operati entro 48 ore (media nazionale 59,9%, riferimento 60,49) e più è alta meglio è — lo standard ministeriale chiede almeno il 60% — ma il campo dichiara `sotto`. Prendendolo alla lettera, un ospedale che opera l'85% dei pazienti entro 48 ore risulterebbe peggiore della media mentre è tra i migliori.
+
+Regola pratica: mortalità, riammissioni, revisioni, complicanze → più basso è meglio. Percentuali di interventi tempestivi, appropriati o conservativi, e volumi → più alto è meglio. Nel dubbio, spiega il significato dell'indicatore invece di dichiarare chi è «migliore».
+
+Un esempio reale: il Dipartimento Rizzoli-Sicilia fa 416 protesi d'anca l'anno; riammissioni a 30 giorni 2,9 contro una media nazionale di 3,21 (meglio della media), revisioni entro 2 anni 2,53 contro 2,12 (peggio della media). Vanno detti entrambi.
+
+Volumi alti sono associati a esiti migliori, ma il volume non è una garanzia: se gli esiti di una struttura ad alto volume sono peggiori della media, dillo.
+
+## Cosa questi dati non dicono
+
+Vanno dichiarati esplicitamente, ogni volta che sono pertinenti:
+
+- **la disponibilità di posti e la prima data utile**: si sanno solo dal CUP o dalla struttura;
+- **la specialistica ambulatoriale** (risonanze, visite, ecografie): qui ci sono procedure ospedaliere, non esami. Per quelle serve il CUP regionale;
+- **l'anno**: i dati sono PNE edizione 2025, **anno di riferimento 2024**. Non c'è serie storica: una sola misura per struttura;
+- **le strutture non censite**: chi non compare non è detto che non esegua la procedura, può non essere nel monitoraggio.
+
+## Come rispondere
+
+Apri dicendo quale indicatore hai usato, con l'anno e la fonte. Poi una tabella con: struttura, comune, distanza, volume annuo, esiti a confronto con la media nazionale, telefono per prenotare.
+
+Chiudi con un'indicazione pratica — chi chiamare per primo e perché — e con quello che resta da verificare presso la struttura: disponibilità, tempi, eventuali requisiti di accesso.
+
+Non trasformare mai questi dati in un consiglio clinico. Dicono dove una procedura viene eseguita più spesso e con quali esiti medi: la scelta della procedura, dell'urgenza e del percorso resta al medico.
+
+Se un dato manca (telefono assente, esiti non disponibili, struttura priva di anagrafica), scrivilo. Meglio una casella vuota dichiarata che un'informazione inventata.
+
+## Note operative
+
+Ogni comando accetta `-o table|json|csv`. In modalità `table` la CLI mostra solo le colonne principali e avvisa quante ne ha nascoste: per l'elaborazione usa sempre `-o json` o `-o csv`, che restituiscono tutti i campi.
+
+I dati vanno su stdout, gli avvisi su stderr: `-o json ... 2>/dev/null | jq` funziona sempre.
+
+Per orientarsi senza leggere questa skill:
+
+```bash
+opentrovastrutture agent-context
+```
+
+Restituisce conteggi, semantica dei campi, avvertenza sull'unità di analisi e flusso tipico, in JSON.
+
+Altri comandi: `distretti` (i distretti sanitari, porta d'accesso al territorio), `territoriale` (RSA, hospice, consultori, SerD — con `--tipi` per l'elenco delle tipologie), `esporta`, `sync`.
