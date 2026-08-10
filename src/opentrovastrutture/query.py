@@ -1,0 +1,201 @@
+"""Layer di interrogazione sul database locale. Nessun output: solo dati."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import duckdb
+
+DB_ENV = "OPENTROVASTRUTTURE_DB"
+
+
+def percorso_db() -> Path:
+    if env := os.environ.get(DB_ENV):
+        return Path(env)
+    locale = Path.cwd() / "data" / "out" / "trovastrutture.duckdb"
+    if locale.exists():
+        return locale
+    return Path.home() / ".local" / "share" / "opentrovastrutture" / "trovastrutture.duckdb"
+
+
+def connetti(db: Path | None = None) -> duckdb.DuckDBPyConnection:
+    p = db or percorso_db()
+    if not p.exists():
+        raise FileNotFoundError(
+            f"database non trovato in {p}\n"
+            f"eseguire prima: opentrovastrutture sync   (oppure indicare {DB_ENV})"
+        )
+    return duckdb.connect(str(p), read_only=True)
+
+
+# distanza in km fra due punti, senza dipendenze geospaziali
+HAVERSINE = """
+    6371 * 2 * asin(sqrt(
+        pow(sin(radians({lat2} - {lat1}) / 2), 2) +
+        cos(radians({lat1})) * cos(radians({lat2})) *
+        pow(sin(radians({lon2} - {lon1}) / 2), 2)
+    ))
+"""
+
+
+def cerca_indicatori(con, testo: str, unita: str | None = "ospedale", tipo: str | None = None):
+    """Indicatori che contengono tutte le parole di `testo`, in qualunque ordine.
+
+    La ricerca per sottostringa non basta: chi cerca "protesi anca" deve trovare
+    "Protesi di anca".
+    """
+    filtri: list[str] = []
+    params: list[str] = []
+    for token in testo.lower().split():
+        filtri.append("(lower(descrizione) like ? or lower(parola_chiave) like ?)")
+        params += [f"%{token}%", f"%{token}%"]
+    if not filtri:
+        filtri.append("1=1")
+    if unita:
+        filtri.append("unita_analisi = ?")
+        params.append(unita)
+    if tipo:
+        filtri.append("tipo = ?")
+        params.append(tipo)
+    return con.execute(f"""
+        select cod_indicatore, descrizione, tipo, unita_analisi, n_strutture,
+               anno, valore_riferimento, direzione_desiderata, fonte, parola_chiave
+        from indicatori
+        where {' and '.join(filtri)}
+        order by n_strutture desc, cod_indicatore
+    """, params).fetchall(), _colonne(con)
+
+
+def _colonne(con) -> list[str]:
+    return [d[0] for d in con.description]
+
+
+def strutture_per_indicatore(con, cod_indicatore: int, regione=None, provincia=None,
+                             solo_pubbliche=False, limit=None):
+    filtri, params = ["m.cod_indicatore = ?"], [cod_indicatore]
+    if regione:
+        filtri.append("lower(s.regione) like ?")
+        params.append(f"%{regione.lower()}%")
+    if provincia:
+        filtri.append("lower(s.provincia) like ?")
+        params.append(f"%{provincia.lower()}%")
+    if solo_pubbliche:
+        filtri.append("s.is_pubblico")
+    sql = f"""
+        select s.cod_agenas, s.nome, s.tipo, s.comune, s.provincia, s.regione,
+               m.valore, m.valore_italia, s.is_pubblico, s.indirizzo,
+               s.telefono_prenotazioni, s.link_cup, s.lat, s.lon
+        from misure m join strutture s using (cod_agenas)
+        where {' and '.join(filtri)}
+        order by m.valore desc nulls last
+    """
+    if limit:
+        sql += f" limit {int(limit)}"
+    return con.execute(sql, params).fetchall(), _colonne(con)
+
+
+def risolvi_comune(con, nome: str):
+    """Comune → (codice, nome, lat, lon). Codice ISTAT, poi nome esatto, poi parziale.
+
+    Accettare il codice serve a sciogliere le omonimie senza lasciare senza uscita
+    chi (o cosa) sta pilotando la CLI.
+    """
+    if nome.isdigit():
+        codice = nome.zfill(6)
+        r = con.execute("""
+            select cod_comune, comune, lat, lon from comuni where cod_comune = ?
+        """, [codice]).fetchall()
+        if r:
+            return r
+    r = con.execute("""
+        select cod_comune, comune, lat, lon from comuni
+        where lower(comune) = lower(?)
+    """, [nome]).fetchall()
+    if r:
+        return r
+    return con.execute("""
+        select cod_comune, comune, lat, lon from comuni
+        where lower(comune) like lower(?) order by length(comune) limit 10
+    """, [f"%{nome}%"]).fetchall()
+
+
+def strutture_vicine(con, cod_indicatore: int, lat: float, lon: float,
+                     entro_km: float = 50, solo_pubbliche=False, limit=None):
+    dist = HAVERSINE.format(lat1=lat, lon1=lon, lat2="s.lat", lon2="s.lon")
+    filtri = ["m.cod_indicatore = ?", "s.lat is not null"]
+    if solo_pubbliche:
+        filtri.append("s.is_pubblico")
+    sql = f"""
+        select s.cod_agenas, s.nome, s.comune, s.provincia, s.regione,
+               round({dist}, 1) as km, m.valore, m.valore_italia,
+               s.is_pubblico, s.indirizzo, s.telefono_prenotazioni, s.link_cup
+        from misure m join strutture s using (cod_agenas)
+        where {' and '.join(filtri)} and {dist} <= {float(entro_km)}
+        order by km
+    """
+    if limit:
+        sql += f" limit {int(limit)}"
+    return con.execute(sql, [cod_indicatore]).fetchall(), _colonne(con)
+
+
+def scheda_struttura(con, cod_agenas: int):
+    r = con.execute("select * from strutture where cod_agenas = ?", [cod_agenas]).fetchall()
+    return r, _colonne(con)
+
+
+def prestazioni_di_struttura(con, cod_agenas: int, limit=None):
+    sql = """
+        select i.cod_indicatore, i.descrizione, i.tipo, m.valore, m.valore_italia, i.unita_analisi
+        from misure m join indicatori i using (cod_indicatore)
+        where m.cod_agenas = ? and i.unita_analisi = 'ospedale'
+        -- prima ciò che ha un valore misurato, poi le informazioni aggiuntive
+        order by (m.valore is null), i.tipo, m.valore desc
+    """
+    if limit:
+        sql += f" limit {int(limit)}"
+    return con.execute(sql, [cod_agenas]).fetchall(), _colonne(con)
+
+
+def distretti(con, comune=None, regione=None):
+    filtri, params = ["1=1"], []
+    if comune:
+        filtri.append("lower(distretto) like ? or lower(indirizzo) like ?")
+        params += [f"%{comune.lower()}%", f"%{comune.lower()}%"]
+    if regione:
+        filtri.append("lower(regione) like ?")
+        params.append(f"%{regione.lower()}%")
+    return con.execute(f"""
+        select regione, asl, distretto, indirizzo, popolazione, lat, lon
+        from distretti where {' and '.join(filtri)} order by regione, asl, distretto
+    """, params).fetchall(), _colonne(con)
+
+
+def territoriale(con, tipo=None, regione=None, comune=None, limit=None):
+    filtri, params = ["1=1"], []
+    if tipo:
+        # "hospice" o "consultorio" stanno in assistenza_erogata, non in
+        # tipo_struttura (che distingue solo residenziale/semiresidenziale/altro)
+        filtri.append("(lower(tipo_struttura) like ? or lower(assistenza_erogata) like ?"
+                      " or lower(macroarea) like ? or lower(parola_chiave) like ?)")
+        params += [f"%{tipo.lower()}%"] * 4
+    for campo, valore in (("regione", regione), ("comune", comune)):
+        if valore:
+            filtri.append(f"lower({campo}) like ?")
+            params.append(f"%{valore.lower()}%")
+    sql = f"""
+        select struttura, tipo_struttura, assistenza_erogata, rapporto_ssn,
+               comune, provincia, regione, indirizzo, telefono, email, lat, lon
+        from territoriale where {' and '.join(filtri)}
+        order by regione, comune, struttura
+    """
+    if limit:
+        sql += f" limit {int(limit)}"
+    return con.execute(sql, params).fetchall(), _colonne(con)
+
+
+def tipi_territoriali(con):
+    return con.execute("""
+        select tipo_struttura, count(*) as n from territoriale
+        group by 1 order by 2 desc
+    """).fetchall(), _colonne(con)

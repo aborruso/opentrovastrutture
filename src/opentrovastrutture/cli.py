@@ -1,0 +1,386 @@
+"""CLI di opentrovastrutture. Pensata per essere guidata da un agente:
+output su stdout in tabella, JSON o CSV; avvisi e diagnostica su stderr.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import sys
+from enum import StrEnum
+from pathlib import Path
+from typing import Annotated
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from . import query as q
+
+app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="Dati di Trova Strutture (AGENAS): dove si eroga una procedura ospedaliera, "
+         "con quali volumi ed esiti, e come si contatta la struttura.",
+)
+err = Console(stderr=True)
+out = Console()
+
+
+class Formato(StrEnum):
+    table = "table"
+    json = "json"
+    csv = "csv"
+
+
+class Unita(StrEnum):
+    ospedale = "ospedale"
+    asl = "asl"
+    tutte = "tutte"
+
+
+AVVISO_ASL = (
+    "Gli indicatori a unità ASL misurano l'ospedalizzazione dei residenti di quella ASL: "
+    "non dicono presso quale struttura si viene operati. Esclusi per default; "
+    "usare --unita asl o --unita tutte per vederli."
+)
+
+_stato: dict[str, object] = {"formato": Formato.table}
+
+
+def _emetti(righe: list[tuple], colonne: list[str], titolo: str = "") -> None:
+    formato = _stato["formato"]
+    if formato == Formato.json:
+        json.dump([dict(zip(colonne, r, strict=True)) for r in righe],
+                  sys.stdout, ensure_ascii=False, indent=1, default=str)
+        sys.stdout.write("\n")
+    elif formato == Formato.csv:
+        w = csv.writer(sys.stdout, lineterminator="\n")
+        w.writerow(colonne)
+        w.writerows(righe)
+    else:
+        if not righe:
+            err.print("[yellow]nessun risultato[/yellow]")
+            return
+        t = Table(title=titolo or None, header_style="bold")
+        for c in colonne:
+            t.add_column(c, overflow="fold")
+        for r in righe:
+            t.add_row(*["" if v is None else str(v) for v in r])
+        out.print(t)
+        err.print(f"[dim]{len(righe)} righe[/dim]")
+
+
+def _con(db: Path | None = None):
+    try:
+        return q.connetti(db)
+    except FileNotFoundError as e:
+        err.print(f"[red]{e}[/red]")
+        raise typer.Exit(2) from None
+
+
+@app.callback()
+def principale(
+    formato: Annotated[Formato, typer.Option("--output", "-o", help="Formato di output")] = Formato.table,
+) -> None:
+    _stato["formato"] = formato
+
+
+@app.command()
+def cerca(
+    testo: Annotated[str, typer.Argument(help="Parte del nome della prestazione, es. 'protesi anca'")],
+    unita: Annotated[Unita, typer.Option(help="Unità di analisi dell'indicatore")] = Unita.ospedale,
+    tipo: Annotated[str | None, typer.Option(help="volume | tasso | tempo_medio | info_agg")] = None,
+) -> None:
+    """Cerca gli indicatori disponibili per una prestazione."""
+    con = _con()
+    filtro = None if unita == Unita.tutte else unita.value
+    righe, colonne = q.cerca_indicatori(con, testo, unita=filtro, tipo=tipo)
+    if not righe and unita == Unita.ospedale:
+        tutte, _ = q.cerca_indicatori(con, testo, unita=None, tipo=tipo)
+        if tutte:
+            err.print(f"[yellow]Nessun indicatore su ospedali, ma {len(tutte)} su altre unità.[/yellow]")
+            err.print(f"[dim]{AVVISO_ASL}[/dim]")
+    _emetti(righe, colonne, f"Indicatori per «{testo}»")
+
+
+@app.command()
+def strutture(
+    cod_indicatore: Annotated[int, typer.Argument(help="Codice indicatore (da `cerca`)")],
+    regione: Annotated[str | None, typer.Option(help="Filtra per regione")] = None,
+    provincia: Annotated[str | None, typer.Option(help="Filtra per provincia")] = None,
+    solo_pubbliche: Annotated[bool, typer.Option("--solo-pubbliche", help="Escludi le private accreditate")] = False,
+    limite: Annotated[int | None, typer.Option("--limit", help="Numero massimo di righe")] = None,
+) -> None:
+    """Strutture che erogano la prestazione, ordinate per volume decrescente."""
+    con = _con()
+    info = con.execute(
+        "select descrizione, unita_analisi, tipo, anno from indicatori where cod_indicatore = ?",
+        [cod_indicatore]).fetchone()
+    if info is None:
+        err.print(f"[red]indicatore {cod_indicatore} inesistente[/red]")
+        raise typer.Exit(1)
+    if info[1] == "asl":
+        err.print(f"[yellow]Attenzione: indicatore a unità ASL.[/yellow] [dim]{AVVISO_ASL}[/dim]")
+    righe, colonne = q.strutture_per_indicatore(
+        con, cod_indicatore, regione, provincia, solo_pubbliche, limite)
+    _emetti(righe, colonne, f"{info[0]} ({info[2]}, {info[3]})")
+
+
+@app.command()
+def vicino(
+    comune: Annotated[str, typer.Argument(help="Comune di partenza")],
+    cod_indicatore: Annotated[int, typer.Option("--indicatore", "-i", help="Codice indicatore (da `cerca`)")],
+    entro: Annotated[float, typer.Option(help="Raggio in chilometri")] = 50,
+    solo_pubbliche: Annotated[bool, typer.Option("--solo-pubbliche")] = False,
+    limite: Annotated[int | None, typer.Option("--limit")] = None,
+) -> None:
+    """Strutture entro un raggio dal comune indicato, ordinate per distanza."""
+    con = _con()
+    comuni = q.risolvi_comune(con, comune)
+    if not comuni:
+        err.print(f"[red]comune «{comune}» non trovato[/red]")
+        raise typer.Exit(1)
+    if len(comuni) > 1:
+        err.print(f"[yellow]«{comune}» è ambiguo:[/yellow] " +
+                  ", ".join(f"{c[1]} ({c[0]})" for c in comuni[:10]))
+        raise typer.Exit(1)
+    cod, nome, lat, lon = comuni[0]
+    info = con.execute(
+        "select descrizione, unita_analisi from indicatori where cod_indicatore = ?",
+        [cod_indicatore]).fetchone()
+    if info and info[1] == "asl":
+        err.print(f"[yellow]Attenzione: indicatore a unità ASL.[/yellow] [dim]{AVVISO_ASL}[/dim]")
+    righe, colonne = q.strutture_vicine(con, cod_indicatore, lat, lon, entro, solo_pubbliche, limite)
+    err.print(f"[dim]origine: {nome} ({cod}) — raggio {entro} km, distanza in linea d'aria[/dim]")
+    _emetti(righe, colonne, info[0] if info else "")
+
+
+@app.command()
+def struttura(
+    cod_agenas: Annotated[int, typer.Argument(help="Codice AGENAS della struttura")],
+    prestazioni: Annotated[bool, typer.Option("--prestazioni", help="Elenca le prestazioni erogate")] = False,
+) -> None:
+    """Scheda della struttura: anagrafica, contatti, CUP, liste di attesa."""
+    con = _con()
+    if prestazioni:
+        righe, colonne = q.prestazioni_di_struttura(con, cod_agenas)
+        _emetti(righe, colonne, f"Prestazioni della struttura {cod_agenas}")
+        return
+    righe, colonne = q.scheda_struttura(con, cod_agenas)
+    if not righe:
+        err.print(f"[red]struttura {cod_agenas} inesistente[/red]")
+        raise typer.Exit(1)
+    if _stato["formato"] == Formato.table:
+        t = Table(header_style="bold", show_header=False)
+        t.add_column("campo", style="cyan")
+        t.add_column("valore", overflow="fold")
+        for c, v in zip(colonne, righe[0], strict=True):
+            if v is not None and v != "":
+                t.add_row(c, str(v))
+        out.print(t)
+    else:
+        _emetti(righe, colonne)
+
+
+@app.command()
+def distretti(
+    comune: Annotated[str | None, typer.Option(help="Filtra per comune o indirizzo")] = None,
+    regione: Annotated[str | None, typer.Option(help="Filtra per regione")] = None,
+) -> None:
+    """Distretti sanitari: la porta d'accesso all'assistenza territoriale."""
+    con = _con()
+    righe, colonne = q.distretti(con, comune, regione)
+    _emetti(righe, colonne, "Distretti sanitari")
+
+
+@app.command()
+def territoriale(
+    tipo: Annotated[str | None, typer.Option(help="Tipo struttura, es. 'residenziale', 'hospice'")] = None,
+    regione: Annotated[str | None, typer.Option()] = None,
+    comune: Annotated[str | None, typer.Option()] = None,
+    elenca_tipi: Annotated[bool, typer.Option("--tipi", help="Mostra i tipi disponibili")] = False,
+    limite: Annotated[int | None, typer.Option("--limit")] = None,
+) -> None:
+    """Strutture dell'assistenza territoriale: RSA, hospice, consultori, SerD."""
+    con = _con()
+    if elenca_tipi:
+        righe, colonne = q.tipi_territoriali(con)
+        _emetti(righe, colonne, "Tipi di struttura territoriale")
+        return
+    righe, colonne = q.territoriale(con, tipo, regione, comune, limite)
+    _emetti(righe, colonne, "Assistenza territoriale")
+
+
+@app.command("agent-context")
+def agent_context() -> None:
+    """Schema della CLI e semantica dei dati, per l'auto-orientamento di un agente."""
+    con = _con()
+    conteggi = {t: con.execute(f"select count(*) from {t}").fetchone()[0]
+                for t in ("strutture", "misure", "indicatori", "distretti", "territoriale", "comuni")}
+    unita = dict(con.execute("select unita_analisi, count(*) from indicatori group by 1").fetchall())
+    json.dump({
+        "versione_schema": 1,
+        "fonte": "API agenas/v1 di https://trovastrutture.agenas.it/",
+        "anno_riferimento": "2024 (PNE edizione 2025)",
+        "ambito": "procedure ospedaliere e assistenza territoriale; NON specialistica ambulatoriale",
+        "non_contiene": ["disponibilità di prenotazione", "tempi di attesa (solo link ai portali regionali)"],
+        "conteggi": conteggi,
+        "indicatori_per_unita": unita,
+        "avvertenza_unita_analisi": AVVISO_ASL,
+        "flusso_tipico": [
+            "cerca <prestazione>  → individua cod_indicatore",
+            "vicino <comune> -i <cod_indicatore> --entro 50  → strutture ordinate per distanza",
+            "struttura <cod_agenas>  → contatti, CUP, liste di attesa",
+        ],
+        "opzioni_globali": {"-o": ["table", "json", "csv"]},
+    }, sys.stdout, ensure_ascii=False, indent=1)
+    sys.stdout.write("\n")
+
+
+@app.command()
+def esporta(
+    cartella: Annotated[Path, typer.Option("--in", help="Cartella di destinazione")] = Path("data/pubblicati"),
+) -> None:
+    """Esporta le tabelle in CSV e Parquet, più le strutture in GeoJSON."""
+    con = _con()
+    cartella.mkdir(parents=True, exist_ok=True)
+    tabelle = ["strutture", "misure", "indicatori", "macroaree", "parole_chiave",
+               "distretti", "territoriale"]
+    for t in tabelle:
+        for formato, opzioni in (("csv", "(format csv, header true)"), ("parquet", "(format parquet)")):
+            con.execute(f"copy {t} to '{cartella / f'{t}.{formato}'}' {opzioni}")
+        err.print(f"  {t}")
+    con.execute("install spatial; load spatial;")
+    for tabella, nome in (("strutture", "strutture"), ("territoriale", "territoriale"),
+                          ("distretti", "distretti")):
+        con.execute(f"""
+            copy (select * exclude (lat, lon), st_point(lon, lat) as geom
+                  from {tabella} where lat is not null and lon is not null)
+            to '{cartella / f'{nome}.geojson'}'
+            with (format gdal, driver 'GeoJSON', srs 'EPSG:4326')
+        """)
+        err.print(f"  {nome}.geojson")
+    _scrivi_manifesto(con, cartella, tabelle)
+    err.print(f"[green]esportato in[/green] {cartella}")
+
+
+def _scrivi_manifesto(con, cartella: Path, tabelle: list[str]) -> None:
+    """Un dato senza provenienza è un dato che qualcuno userà male."""
+    from datetime import date
+
+    conteggi = "\n".join(
+        f"| `{t}` | {con.execute(f'select count(*) from {t}').fetchone()[0]:,} |".replace(",", ".")
+        for t in tabelle
+    )
+    unita = con.execute(
+        "select unita_analisi, count(*) from indicatori group by 1 order by 2 desc").fetchall()
+    righe_unita = "\n".join(f"| {u} | {n} |" for u, n in unita)
+    (cartella / "README.md").write_text(f"""# Trova Strutture — dati estratti
+
+Estrazione del {date.today().isoformat()} dall'API `agenas/v1` di <https://trovastrutture.agenas.it/>
+(AGENAS, Portale della Trasparenza), documentata in [`docs/api-agenas.md`](../../docs/api-agenas.md).
+
+**Anno di riferimento: 2024** (PNE edizione 2025). L'API non espone serie storiche:
+per ogni struttura e indicatore esiste una sola misura, quella dell'anno corrente.
+
+## Contenuto
+
+| Tabella | Righe |
+|---|---:|
+{conteggi}
+
+Ogni tabella è in CSV e Parquet. `strutture`, `territoriale` e `distretti` anche in GeoJSON (EPSG:4326).
+
+## Avvertenza sull'unità di analisi
+
+Non tutti gli indicatori misurano la stessa cosa, e il portale di origine non lo dichiara:
+
+| `unita_analisi` | Indicatori |
+|---|---:|
+{righe_unita}
+
+Gli indicatori a unità **ospedale** dicono quanti interventi esegue una struttura e con
+quali esiti: servono a scegliere dove andare. Quelli a unità **ASL** misurano
+l'ospedalizzazione dei *residenti* di quella ASL e **non** dicono dove si viene operati.
+Usare i secondi come se fossero i primi porta a indicare un'azienda territoriale come
+luogo dove farsi operare.
+
+## Cosa non c'è
+
+- la specialistica ambulatoriale (qui ci sono procedure ospedaliere);
+- la disponibilità di prenotazione e i tempi di attesa. Il campo `link_liste_attesa`
+  contiene l'indirizzo della pagina regionale di monitoraggio, non i tempi.
+
+## Licenza
+
+Dati di AGENAS, pubblicati senza licenza esplicita e quindi riusabili ai sensi
+dell'art. 52 comma 2 del CAD e del d.lgs. 36/2006. Si prega di citare la fonte.
+
+## Riproduzione
+
+```bash
+opentrovastrutture sync      # riscarica dall'API e ricostruisce
+opentrovastrutture esporta   # rigenera questi file
+```
+""")
+    err.print("  README.md")
+
+
+@app.command()
+def sync(
+    db: Annotated[Path, typer.Option(help="Database da generare")] = Path("data/out/trovastrutture.duckdb"),
+    da_api: Annotated[bool, typer.Option("--da-api",
+        help="Riestrai dall'API invece di scaricare i dati pubblicati")] = False,
+    raw: Annotated[Path, typer.Option(help="Cartella dei JSON grezzi (solo con --da-api)")] = Path("data/raw"),
+    geo: Annotated[Path, typer.Option(help="Cartella dei centroidi ISTAT (solo con --da-api)")] = Path("data/geo"),
+    solo_build: Annotated[bool, typer.Option("--solo-build",
+        help="Non riscaricare, ricostruisci dal grezzo locale")] = False,
+) -> None:
+    """Prepara il database locale scaricando i dati già estratti (pochi secondi).
+
+    Con --da-api rifà l'intera estrazione dall'API di AGENAS: circa mezz'ora e
+    un migliaio di richieste al loro server. Serve solo per aggiornare i dati
+    pubblicati, non per usare lo strumento.
+    """
+    from .build import costruisci, riepilogo
+
+    if not da_api and not solo_build:
+        from .dati import scarica_pubblicati
+
+        cartella = scarica_pubblicati(err.print)
+        _da_parquet(cartella, db)
+        return
+
+    if not solo_build:
+        from .estrazione import centroidi_comuni, estrai
+
+        err.print("[dim]estrazione dall'API in corso: richiede circa mezz'ora[/dim]")
+        estrai(raw)
+        err.print("[dim]centroidi dei comuni dai limiti amministrativi ISTAT[/dim]")
+        centroidi_comuni(geo)
+    con = costruisci(raw, db, geo)
+    for tabella, n in riepilogo(con):
+        err.print(f"  {tabella:15} {n:>8,}")
+    err.print(f"[green]database pronto:[/green] {db}")
+
+
+def _da_parquet(cartella: Path, db: Path) -> None:
+    """Costruisce il database dai Parquet pubblicati."""
+    import duckdb
+
+    from .dati import TABELLE
+
+    db.parent.mkdir(parents=True, exist_ok=True)
+    if db.exists():
+        db.unlink()
+    con = duckdb.connect(str(db))
+    for t in TABELLE:
+        con.execute(f"create table {t} as select * from read_parquet('{cartella / f'{t}.parquet'}')")
+        n = con.execute(f"select count(*) from {t}").fetchone()[0]
+        err.print(f"  {t:15} {n:>8,}")
+    err.print(f"[green]database pronto:[/green] {db}")
+
+
+if __name__ == "__main__":
+    app()

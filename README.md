@@ -1,0 +1,67 @@
+# opentrovastrutture
+
+CLI per i dati di [Trova Strutture](https://trovastrutture.agenas.it/), il Portale della Trasparenza di AGENAS.
+
+Risponde alla domanda **dove mi opero**: per una procedura ospedaliera, quali strutture del SSN la eseguono, dove sono, quanti interventi fanno all'anno, con quali esiti rispetto alla media nazionale, e come si contattano (telefono prenotazioni, CUP regionale, PEC, link ai monitoraggi dei tempi di attesa).
+
+I dati vengono dall'API pubblica `agenas/v1` del portale, che non è documentata. La documentazione ricostruita è in [`docs/api-agenas.md`](docs/api-agenas.md).
+
+## Avvertenza importante
+
+Non tutti gli indicatori misurano la stessa cosa:
+
+- gli indicatori a **unità ospedaliera** dicono quanti interventi fa una struttura e con quali esiti — servono a scegliere dove andare;
+- gli indicatori a **unità ASL** misurano l'ospedalizzazione dei *residenti* di quella ASL — non dicono dove si viene operati.
+
+La distinzione non è dichiarata dal portale e non è deducibile dal tipo di indicatore. Questo strumento la calcola e la espone nel campo `unita_analisi`, e per default esclude dalle ricerche gli indicatori a unità ASL.
+
+I dati sono **PNE edizione 2025, anno di riferimento 2024**, e coprono **procedure ospedaliere**, non la specialistica ambulatoriale. Non contengono la disponibilità reale di prenotazione: per quella serve il CUP regionale.
+
+## Installazione
+
+```bash
+uv tool install opentrovastrutture     # oppure, dal sorgente: uv tool install .
+opentrovastrutture sync                # scarica i dati e costruisce il database locale (~25 min)
+```
+
+`sync` cerca il database in `./data/out/trovastrutture.duckdb`, poi in `~/.local/share/opentrovastrutture/`. Si può indicare un percorso esplicito con la variabile d'ambiente `OPENTROVASTRUTTURE_DB`.
+
+## Uso
+
+Il flusso tipico è in tre passi: trovare l'indicatore, trovare le strutture, prendere i contatti.
+
+```bash
+# 1. quali indicatori esistono per questa prestazione
+opentrovastrutture cerca "protesi anca"
+#   124  Protesi di anca                     volume  ospedale  693
+#    67  Protesi di anca - revisione < 2 anni tasso   ospedale  680
+
+# 2. strutture entro 40 km da Bagheria, ordinate per distanza
+opentrovastrutture vicino Bagheria -i 124 --entro 40
+#   DIPARTIMENTO RIZZOLI-SICILIA  BAGHERIA  1.4 km  416 interventi  091 901294
+
+# 3. scheda completa della struttura
+opentrovastrutture struttura 1729
+```
+
+Altri comandi: `strutture` (tutte quelle che erogano una prestazione, per volume), `distretti`, `territoriale` (RSA, hospice, consultori, SerD), `esporta`, `agent-context`.
+
+Ogni comando accetta `-o table|json|csv`. I dati vanno su stdout, gli avvisi su stderr: la CLI è pensata per essere composta in pipeline o guidata da un agente.
+
+```bash
+opentrovastrutture -o json vicino Palermo -i 107 --entro 30 | jq '.[] | {nome, km, valore}'
+```
+
+Se un nome di comune è ambiguo, la CLI elenca i candidati con il loro codice ISTAT, che si può passare al posto del nome:
+
+```bash
+opentrovastrutture vicino 082006 -i 124
+```
+
+## Dati
+
+I dati estratti sono in [`data/pubblicati/`](data/pubblicati/) in CSV, Parquet e GeoJSON, con il loro [manifesto di provenienza](data/pubblicati/README.md). Si rigenerano con `opentrovastrutture sync && opentrovastrutture esporta`.
+
+## Licenza
+
+Codice: MIT. Dati: di AGENAS, pubblicati senza licenza esplicita e quindi riusabili ai sensi dell'art. 52 c. 2 del CAD e del d.lgs. 36/2006.

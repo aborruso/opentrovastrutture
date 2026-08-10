@@ -1,0 +1,21 @@
+# dati: si rigenerano con `opentrovastrutture sync`
+data/raw/
+data/geo/
+data/out/
+data/pubblicati/
+data/estrazione.log
+
+# ambiente
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+
+# materiale temporaneo
+tmp/
+
+# corrispondenza e strategia legale: restano locali, non vanno in un repo pubblico
+docs/pec-*.txt
+docs/segnalazione-agenas.md
+tasks/

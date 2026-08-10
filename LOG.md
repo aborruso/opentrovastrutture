@@ -1,0 +1,20 @@
+# LOG
+
+## 2026-08-10
+
+- Analizzato <https://trovastrutture.agenas.it/> (AGENAS, Portale della Trasparenza). Trovato il namespace REST **`agenas/v1`**: 7 endpoint GET pubblici, senza autenticazione, cookie, token o CSRF. Parametri non dichiarati nello schema, ricavati da `wp-content/themes/trovastrutture/js/funzioni_mappa.js`.
+- Censiti **58 macroaree** (44 in italiano), **214 parole chiave**, **412 indicatori** distinti. Fonti: PNE ed. 2025 (202 indicatori), tavoli tecnici Agenas, registri GIMEMA e GITMO, reti EURACAN/EUROBLOOD/PAEDCAN.
+- `api-data-territoriale` restituisce **19 MB** senza alcun parametro; `api-data-distretti` 258 KB; `autocomplete?q=` vuoto restituisce il catalogo geografico completo (8.472 voci).
+- **`api-data-struttura` ha 83 campi**, molti più di quanti il portale ne mostri: telefono prenotazioni, link al CUP regionale, liste di attesa, PEC, URP, intramoenia, posti letto.
+- Verificato che **l'unità di analisi cambia per indicatore e non è deducibile dal tipo dichiarato**: gli indicatori su ASL misurano l'ospedalizzazione dei residenti, non dove si viene operati. L'appendicectomia pediatrica è di questo tipo, la protesi d'anca no. Campo da produrre in fase di normalizzazione.
+- Trovati due difetti del portale, entrambi provati: il **centralino non compare mai** (typo `telefno_centralino` in `funzioni_mappa.js:1525`; sull'intero dataset riguarda 696 strutture su 1.197) e i **link ai monitoraggi regionali dei tempi di attesa sono nel dato ma commentati** nel codice (673 strutture, ma solo 213 URL distinti: il link è per ASL o per Regione, non per struttura, e punta a una pagina, non a un dato). In più, `api-data-indicatore` senza parametri espone in chiaro l'errore PostgreSQL con `SQLSTATE`.
+- Sul campione iniziale di 952 anagrafiche: **320 private accreditate**, CUP e sito web sul 100% degli 833 ospedali.
+- Confrontata la base dati con la [skill di Andrea Tironi](https://github.com/AndreaTironi1/Ricerca-di-prestazioni-sanitarie-in-Italia): metodo solido ma nessuna fonte dati strutturata. Questi dati coprono il buco per le procedure ospedaliere PNE 2024; restano fuori specialistica ambulatoriale e prima disponibilità.
+- Avviata l'estrazione completa (idempotente). Piano e decisioni in `tasks/todo.md`.
+
+- Estratto l'intero contenuto dell'API (76 MB) e normalizzato in DuckDB: **1.197 strutture, 87.546 misure, 412 indicatori, 568 distretti, 11.738 strutture territoriali, 7.896 centroidi comunali ISTAT**. Zero misure orfane, zero duplicati.
+- Scoperto che `cod_agenas` non è la chiave della struttura: lo è `cod_istituto` (codice ministeriale), che negli indicatori porta due cifre in più per lo stabilimento.
+- Costruita la CLI `opentrovastrutture` (typer + DuckDB, installabile con `uv tool`): `cerca`, `strutture`, `vicino`, `struttura`, `distretti`, `territoriale`, `esporta`, `sync`, `agent-context`. Per default esclude gli indicatori a unità ASL e spiega il motivo su stderr.
+- Centroidi comunali dai limiti amministrativi ISTAT 2025, per le ricerche "entro N km".
+- Documentata l'API ricostruita in `docs/api-agenas.md`.
+- Verificato che la **Piattaforma Nazionale Liste di Attesa** di AGENAS esiste ma è pubblicata solo come cruscotto Power BI incorporato: nessun file scaricabile, nessun endpoint.
