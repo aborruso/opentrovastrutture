@@ -121,11 +121,13 @@ def cerca(
     testo: Annotated[str, typer.Argument(help="Parte del nome della prestazione, es. 'protesi anca'")],
     unita: Annotated[Unita, typer.Option(help="Unità di analisi dell'indicatore")] = Unita.ospedale,
     tipo: Annotated[str | None, typer.Option(help="volume | tasso | tempo_medio | info_agg")] = None,
+    tutti: Annotated[bool, typer.Option("--tutti",
+        help="Includi gli info_agg: descrivono le reti cliniche, non misurano nulla")] = False,
 ) -> None:
     """Cerca gli indicatori disponibili per una prestazione."""
     con = _con()
     filtro = None if unita == Unita.tutte else unita.value
-    righe, colonne = q.cerca_indicatori(con, testo, unita=filtro, tipo=tipo)
+    righe, colonne = q.cerca_indicatori(con, testo, unita=filtro, tipo=tipo, con_info_agg=tutti)
     if not righe and unita == Unita.ospedale:
         tutte, _ = q.cerca_indicatori(con, testo, unita=None, tipo=tipo)
         if tutte:
@@ -388,7 +390,7 @@ def attese(
     struttura: Annotated[str | None, typer.Option(help="Codice struttura nella PNLA")] = None,
     limite: Annotated[int, typer.Option("--limit", help="Numero massimo di righe")] = 200,
 ) -> None:
-    """Tempi di attesa dalla Piattaforma Nazionale Liste di Attesa (interrogazione live).
+    """[SPERIMENTALE] Tempi di attesa dalla Piattaforma Nazionale Liste di Attesa.
 
     A differenza degli altri comandi non usa il database locale: interroga il
     cruscotto pubblico della PNLA, perche' AGENAS non pubblica quei dati in

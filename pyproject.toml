@@ -34,7 +34,10 @@ Homepage = "https://github.com/ondata/opentrovastrutture"
 Source = "https://github.com/ondata/opentrovastrutture"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.11"]
+dev = [
+    "pytest>=8",
+    "ruff>=0.11",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -49,3 +52,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]

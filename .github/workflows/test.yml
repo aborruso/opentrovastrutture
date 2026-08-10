@@ -1,0 +1,33 @@
+name: Test
+
+# I test girano sui dati pubblicati nell'ultima release: due megabyte, pochi
+# secondi. Non interrogano l'API di AGENAS.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:      # richiamato dal workflow di aggiornamento, prima di pubblicare
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Installa
+        run: uv sync
+
+      - name: Lint
+        run: uv run ruff check src/ tests/
+
+      - name: Prepara i dati
+        run: uv run opentrovastrutture sync
+
+      - name: Test
+        run: uv run pytest -q

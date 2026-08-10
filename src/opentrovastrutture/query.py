@@ -39,7 +39,8 @@ HAVERSINE = """
 """
 
 
-def cerca_indicatori(con, testo: str, unita: str | None = "ospedale", tipo: str | None = None):
+def cerca_indicatori(con, testo: str, unita: str | None = "ospedale", tipo: str | None = None,
+                     con_info_agg: bool = False):
     """Indicatori che contengono tutte le parole di `testo`, in qualunque ordine.
 
     La ricerca per sottostringa non basta: chi cerca "protesi anca" deve trovare
@@ -58,6 +59,10 @@ def cerca_indicatori(con, testo: str, unita: str | None = "ospedale", tipo: str 
     if tipo:
         filtri.append("tipo = ?")
         params.append(tipo)
+    elif not con_info_agg:
+        # gli info_agg descrivono le reti cliniche, non misurano nulla: sono
+        # metà del catalogo e comparirebbero in cima a ogni ricerca
+        filtri.append("tipo <> 'info_agg'")
     return con.execute(f"""
         select cod_indicatore, descrizione, tipo, unita_analisi, n_strutture,
                anno, valore_riferimento, direzione_desiderata, fonte, parola_chiave

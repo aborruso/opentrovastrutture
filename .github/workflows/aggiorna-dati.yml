@@ -86,6 +86,10 @@ jobs:
       # La sentinella guarda un campione: può segnalare un cambiamento che
       # l'estrazione completa poi non conferma. Il manifesto confronta il
       # contenuto di tutte le tabelle, ed è quello che decide se pubblicare.
+      - name: I dati estratti reggono le invarianti?
+        if: steps.controllo.outputs.estrai == 'si'
+        run: uv run pytest tests/test_invarianti_dati.py -q
+
       - name: I dati estratti sono davvero diversi da quelli pubblicati?
         if: steps.controllo.outputs.estrai == 'si'
         id: confronto
