@@ -341,6 +341,34 @@ opentrovastrutture esporta   # rigenera questi file
     err.print("  README.md")
 
 
+@app.command("controlla-fonte")
+def controlla_fonte(
+    stato: Annotated[Path, typer.Option(
+        help="File con l'impronta dell'ultimo controllo")] = Path("data/impronta-fonte.json"),
+) -> None:
+    """Controlla con poche richieste se i dati di AGENAS sono cambiati.
+
+    Esce con 0 se nulla è cambiato, con 10 se serve una nuova estrazione:
+    è il codice che il workflow settimanale usa per decidere.
+    """
+    from .estrazione import impronta_fonte
+
+    attuale = impronta_fonte()
+    precedente = json.loads(stato.read_text()) if stato.exists() else None
+    stato.parent.mkdir(parents=True, exist_ok=True)
+    stato.write_text(json.dumps(attuale, ensure_ascii=False, indent=1, sort_keys=True))
+    if precedente is None:
+        err.print("[yellow]nessun controllo precedente: serve un'estrazione[/yellow]")
+        raise typer.Exit(10)
+    if attuale == precedente:
+        err.print("[green]la fonte non è cambiata[/green]")
+        raise typer.Exit(0)
+    for chiave in attuale:
+        if attuale[chiave] != precedente.get(chiave):
+            err.print(f"[yellow]cambiato:[/yellow] {chiave}")
+    raise typer.Exit(10)
+
+
 @app.command()
 def sync(
     db: Annotated[Path, typer.Option(help="Database da generare")] = Path("data/out/trovastrutture.duckdb"),

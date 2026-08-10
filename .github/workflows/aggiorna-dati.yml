@@ -1,0 +1,125 @@
+name: Aggiorna i dati
+
+# Una volta al mese si controlla, con una decina di richieste, se i dati di
+# AGENAS sono cambiati. Solo in quel caso si esegue l'estrazione completa, che
+# costa mezz'ora e circa 1.400 richieste al loro server: riestrarre tutto a
+# calendario significherebbe moltiplicare quel carico per un dato che, di
+# norma, cambia una volta l'anno.
+
+on:
+  schedule:
+    - cron: "17 4 1 * *"   # il primo di ogni mese, alle 4:17 UTC
+  workflow_dispatch:
+    inputs:
+      forza:
+        description: "Estrai anche se la fonte non risulta cambiata"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aggiorna-dati
+  cancel-in-progress: false
+
+jobs:
+  aggiorna:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Installa
+        run: uv sync
+
+      - name: L'impronta della fonte del controllo precedente
+        uses: actions/cache/restore@v4
+        with:
+          path: data/impronta-fonte.json
+          key: impronta-fonte
+
+      - name: La fonte è cambiata?
+        id: controllo
+        run: |
+          set +e
+          uv run opentrovastrutture controlla-fonte
+          esito=$?
+          set -e
+          if [ "$esito" = "10" ] || [ "${{ inputs.forza }}" = "true" ]; then
+            echo "estrai=si" >> "$GITHUB_OUTPUT"
+          elif [ "$esito" = "0" ]; then
+            echo "estrai=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::controlla-fonte è uscito con $esito"; exit 1
+          fi
+
+      - name: Salva l'impronta per il prossimo controllo
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/impronta-fonte.json
+          key: impronta-fonte
+
+      - name: Estrai dall'API di AGENAS
+        if: steps.controllo.outputs.estrai == 'si'
+        run: uv run opentrovastrutture sync --da-api
+
+      - name: Esporta e calcola il manifesto
+        if: steps.controllo.outputs.estrai == 'si'
+        run: |
+          uv run opentrovastrutture esporta
+          uv run python - <<'PY'
+          from datetime import date
+          from pathlib import Path
+          from opentrovastrutture.dati import scrivi_manifesto
+          scrivi_manifesto(Path("data/pubblicati"), {
+              "estrazione": date.today().isoformat(),
+              "fonte": "API agenas/v1 di trovastrutture.agenas.it",
+          })
+          PY
+
+      # La sentinella guarda un campione: può segnalare un cambiamento che
+      # l'estrazione completa poi non conferma. Il manifesto confronta il
+      # contenuto di tutte le tabelle, ed è quello che decide se pubblicare.
+      - name: I dati estratti sono davvero diversi da quelli pubblicati?
+        if: steps.controllo.outputs.estrai == 'si'
+        id: confronto
+        run: |
+          cambiati=$(uv run python -c "
+          from pathlib import Path
+          from opentrovastrutture.dati import dati_cambiati
+          print('si' if dati_cambiati(Path('data/pubblicati')) else 'no')")
+          echo "cambiati=$cambiati" >> "$GITHUB_OUTPUT"
+          echo "dati cambiati: $cambiati"
+
+      - name: Pubblica la release
+        if: steps.confronto.outputs.cambiati == 'si'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="dati-$(date +%F)"
+          gh release create "$tag" \
+            --title "Dati Trova Strutture — estrazione del $(date +%d/%m/%Y)" \
+            --notes "Estrazione automatica dall'API \`agenas/v1\` di [Trova Strutture](https://trovastrutture.agenas.it/).
+
+          Conteggi e impronte del contenuto sono in \`MANIFESTO.json\`.
+
+          **Avvertenza.** Gli indicatori a unità \`ospedale\` dicono quanti interventi esegue una struttura e con quali esiti; quelli a unità \`asl\` misurano l'ospedalizzazione dei *residenti* di quella ASL e non dicono dove si viene operati. La distinzione non è dichiarata dalla fonte: è calcolata qui.
+
+          Dati di AGENAS, riusabili ai sensi dell'art. 52 c. 2 del CAD." \
+            data/pubblicati/*.parquet data/pubblicati/MANIFESTO.json
+
+      - name: Riepilogo
+        if: always()
+        run: |
+          {
+            echo "### Aggiornamento dati"
+            echo ""
+            echo "- fonte cambiata secondo la sentinella: \`${{ steps.controllo.outputs.estrai }}\`"
+            echo "- dati diversi da quelli pubblicati: \`${{ steps.confronto.outputs.cambiati || 'non verificato' }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

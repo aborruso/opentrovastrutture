@@ -198,3 +198,48 @@ def centroidi_comuni(geo: Path):
     n = con.execute(f"select count(*) from read_parquet('{out}')").fetchone()[0]
     log(f"      {n} centroidi comunali")
     return out
+
+
+# --- sentinella -------------------------------------------------------------
+# Un'estrazione completa costa mezz'ora e circa 1.400 richieste ad AGENAS,
+# mentre i dati cambiano di rado (il PNE esce una volta l'anno). Invece di
+# riestrarre tutto a cadenza fissa, si controlla con una decina di richieste se
+# qualcosa è cambiato, e solo allora si riestrae.
+SENTINELLA_TERMINI = ["anca protesi", "tumore mammella", "parto cesareo", "ictus", "infarto"]
+SENTINELLA_INDICATORI = ["124", "107", "131"]
+
+
+def impronta_fonte() -> dict:
+    """Impronta leggera della fonte: ~10 richieste invece di 1.400."""
+    import hashlib
+
+    stato: dict = {}
+    d = get_json(f"{API}/api-data-macroaree?page=1")
+    stato["macroaree_totali"] = d.get("total")
+
+    indicatori = {}
+    for t in SENTINELLA_TERMINI:
+        try:
+            lista = get_json(f"{API}/api-list-indicatori?term={urllib.parse.quote(t)}&lang=ita")
+        except Exception as e:
+            log(f"  ! sentinella {t}: {e}")
+            continue
+        indicatori[t] = sorted(x["cod_indicatore"] for x in lista)
+        time.sleep(DELAY)
+    stato["indicatori_per_termine"] = indicatori
+
+    misure = {}
+    for c in SENTINELLA_INDICATORI:
+        try:
+            dati = get_json(f"{API}/api-data-indicatore?term={c}")
+        except Exception as e:
+            log(f"  ! sentinella indicatore {c}: {e}")
+            continue
+        righe = dati.get("data") or []
+        h = hashlib.sha256()
+        for r in sorted(righe, key=lambda x: (x.get("cod_agenas") or "", x.get("cod_istituto") or "")):
+            h.update(f"{r.get('cod_agenas')}|{r.get('cod_istituto')}|{r.get('valore_ind')}|{r.get('anno')}".encode())
+        misure[c] = {"righe": len(righe), "sha256": h.hexdigest()[:16]}
+        time.sleep(DELAY)
+    stato["misure_campione"] = misure
+    return stato
