@@ -166,6 +166,8 @@ def vicino(
     entro: Annotated[float, typer.Option(help="Raggio in chilometri")] = 50,
     solo_pubbliche: Annotated[bool, typer.Option("--solo-pubbliche")] = False,
     limite: Annotated[int | None, typer.Option("--limit")] = None,
+    con_attese: Annotated[bool, typer.Option("--attese",
+        help="Aggiungi i dati di attesa della PNLA, dove esistono")] = False,
 ) -> None:
     """Strutture entro un raggio dal comune indicato, ordinate per distanza."""
     con = _con()
@@ -185,8 +187,51 @@ def vicino(
         err.print(f"[yellow]Attenzione: indicatore a unità ASL.[/yellow] [dim]{AVVISO_ASL}[/dim]")
     righe, colonne = q.strutture_vicine(con, cod_indicatore, lat, lon, entro, solo_pubbliche, limite)
     err.print(f"[dim]origine: {nome} ({cod}) — raggio {entro} km, distanza in linea d'aria[/dim]")
-    _emetti(righe, colonne, info[0] if info else "",
-            ["cod_agenas", "nome", "comune", "km", "valore", "telefono_prenotazioni"])
+    essenziali = ["cod_agenas", "nome", "comune", "km", "valore", "telefono_prenotazioni"]
+    if con_attese:
+        righe, colonne = _aggiungi_attese(righe, colonne)
+        essenziali += ["pnla_prestazioni", "pnla_prenotazioni"]
+    _emetti(righe, colonne, info[0] if info else "", essenziali)
+
+
+def _aggiungi_attese(righe: list[tuple], colonne: list[str]) -> tuple[list[tuple], list[str]]:
+    """Affianca alle strutture i dati di attesa della PNLA, dove esistono.
+
+    Il collegamento è il codice ministeriale: `struttapp` nella PNLA è lo stesso
+    `cod_istituto` di Trova Strutture. La copertura però è molto parziale — la
+    PNLA valorizza la struttura solo per una minoranza di righe — quindi per la
+    maggior parte delle strutture le colonne restano vuote.
+    """
+    from .pnla import PnlaNonDisponibile, contesto, interroga
+
+    i_ist = colonne.index("cod_istituto")
+    i_reg = colonne.index("regione")
+    regioni = {r[i_reg] for r in righe if r[i_reg]}
+    cercati = {r[i_ist] for r in righe if r[i_ist]}
+
+    conteggi: dict[str, list[int]] = {}
+    try:
+        ctx = contesto()
+        # una chiamata per regione, invece di una per struttura
+        for regione in regioni:
+            _, attese = interroga(ctx, regione=regione, limite=3000)
+            for struttura, _, prestazione, _, prenotazioni in attese:
+                if struttura in cercati:
+                    voce = conteggi.setdefault(struttura, [set(), 0])
+                    voce[0].add(prestazione)
+                    voce[1] += prenotazioni or 0
+    except PnlaNonDisponibile as e:
+        err.print(f"[yellow]dati di attesa non recuperati: {e}[/yellow]")
+        return righe, colonne
+
+    trovate = len(conteggi)
+    err.print(f"[dim]PNLA: dati di attesa per {trovate} strutture su {len(cercati)}. "
+              f"Dettaglio con: opentrovastrutture attese --struttura <cod_istituto>[/dim]")
+    fuori = []
+    for r in righe:
+        voce = conteggi.get(r[i_ist])
+        fuori.append(tuple(r) + ((len(voce[0]), voce[1]) if voce else (None, None)))
+    return fuori, colonne + ["pnla_prestazioni", "pnla_prenotazioni"]
 
 
 @app.command()
@@ -272,6 +317,36 @@ def agent_context() -> None:
         "opzioni_globali": {"-o": ["table", "json", "csv"]},
     }, sys.stdout, ensure_ascii=False, indent=1)
     sys.stdout.write("\n")
+
+
+@app.command()
+def attese(
+    regione: Annotated[str | None, typer.Option(help="Filtra per regione")] = None,
+    prestazione: Annotated[str | None, typer.Option(help="Parte del nome della prestazione")] = None,
+    struttura: Annotated[str | None, typer.Option(help="Codice struttura nella PNLA")] = None,
+    limite: Annotated[int, typer.Option("--limit", help="Numero massimo di righe")] = 200,
+) -> None:
+    """Tempi di attesa dalla Piattaforma Nazionale Liste di Attesa (interrogazione live).
+
+    A differenza degli altri comandi non usa il database locale: interroga il
+    cruscotto pubblico della PNLA, perche' AGENAS non pubblica quei dati in
+    alcun formato scaricabile. Riguarda la specialistica ambulatoriale, non le
+    procedure ospedaliere del resto dello strumento.
+    """
+    from .pnla import PnlaNonDisponibile, contesto, interroga
+
+    err.print("[dim]interrogazione live del cruscotto PNLA[/dim]")
+    try:
+        ctx = contesto()
+        colonne, righe = interroga(ctx, regione, prestazione, struttura, limite)
+    except PnlaNonDisponibile as e:
+        err.print(f"[red]{e}[/red]")
+        raise typer.Exit(2) from None
+    if not righe:
+        err.print("[yellow]nessun dato per questi filtri[/yellow]")
+    err.print("[dim]fonte: PNLA, AGENAS — distribuzione delle prenotazioni per "
+              "classe di giorni di attesa[/dim]")
+    _emetti(righe, colonne, "Tempi di attesa (PNLA)")
 
 
 @app.command()

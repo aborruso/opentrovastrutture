@@ -57,6 +57,19 @@ opentrovastrutture struttura 1729
 
 Altri comandi: `strutture` (tutte quelle che erogano una prestazione, per volume), `distretti`, `territoriale` (RSA, hospice, consultori, SerD), `esporta`, `agent-context`.
 
+### Tempi di attesa
+
+```bash
+opentrovastrutture attese --regione lombardia --prestazione ecografica
+opentrovastrutture vicino Partinico -i 124 --entro 40 --attese
+```
+
+`attese` è l'unico comando che non usa il database locale: interroga in tempo reale il cruscotto della [Piattaforma Nazionale Liste di Attesa](https://www.portaletrasparenzaservizisanitari.it/pnla/), perché AGENAS non pubblica quei dati in alcun formato scaricabile. Il collegamento con le strutture è il codice ministeriale (`cod_istituto`).
+
+Tre limiti da conoscere prima di usarlo. La **copertura è molto parziale**: la PNLA valorizza la singola struttura solo per una minoranza di righe, per il resto i dati esistono solo aggregati per regione — in una ricerca tipica si ottengono dati per una struttura su dieci o meno. Riguarda la **specialistica ambulatoriale** (visite ed esami), non le procedure ospedaliere del resto dello strumento. E restituisce la **distribuzione delle prenotazioni per classe di giorni di attesa**, non la prima data disponibile: per quella serve il CUP.
+
+È anche il comando più fragile, perché appoggia su un cruscotto che AGENAS può ripubblicare in qualsiasi momento. Nulla è cablato — chiave, modello e report vengono riletti a ogni invocazione dalla pagina pubblica — ma se il cruscotto cambia struttura il comando lo dichiara ed esce, invece di restituire dati sbagliati.
+
 Ogni comando accetta `-o table|json|csv`. I dati vanno su stdout, gli avvisi su stderr: la CLI è pensata per essere composta in pipeline o guidata da un agente.
 
 ```bash

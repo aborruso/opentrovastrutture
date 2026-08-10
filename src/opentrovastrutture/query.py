@@ -83,7 +83,7 @@ def strutture_per_indicatore(con, cod_indicatore: int, regione=None, provincia=N
     if solo_pubbliche:
         filtri.append("s.is_pubblico")
     sql = f"""
-        select s.cod_agenas, s.nome, s.tipo, s.comune, s.provincia, s.regione,
+        select s.cod_agenas, s.cod_istituto, s.nome, s.tipo, s.comune, s.provincia, s.regione,
                m.valore, m.valore_italia, s.is_pubblico, s.indirizzo,
                s.telefono_prenotazioni, s.link_cup, s.lat, s.lon
         from misure m join strutture s using (cod_agenas)
@@ -127,7 +127,7 @@ def strutture_vicine(con, cod_indicatore: int, lat: float, lon: float,
     if solo_pubbliche:
         filtri.append("s.is_pubblico")
     sql = f"""
-        select s.cod_agenas, s.nome, s.comune, s.provincia, s.regione,
+        select s.cod_agenas, s.cod_istituto, s.nome, s.comune, s.provincia, s.regione,
                round({dist}, 1) as km, m.valore, m.valore_italia,
                s.is_pubblico, s.indirizzo, s.telefono_prenotazioni, s.link_cup
         from misure m join strutture s using (cod_agenas)

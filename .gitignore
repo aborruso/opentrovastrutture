@@ -19,3 +19,6 @@ tmp/
 docs/pec-*.txt
 docs/segnalazione-agenas.md
 tasks/
+
+# impostazioni locali di Claude Code: non vanno in un repo pubblico
+.claude/
