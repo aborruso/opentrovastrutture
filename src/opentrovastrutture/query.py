@@ -199,3 +199,40 @@ def tipi_territoriali(con):
         select tipo_struttura, count(*) as n from territoriale
         group by 1 order by 2 desc
     """).fetchall(), _colonne(con)
+
+
+def scegli_indicatore(con, testo: str):
+    """L'indicatore migliore per rispondere a «dove mi opero di X».
+
+    Si preferisce il volume — quante volte una struttura esegue la procedura —
+    perché è la domanda a cui `dove` risponde; in mancanza si ripiega sul tasso.
+    Gli `info_agg` sono esclusi sempre: descrivono le reti cliniche, non misurano
+    nulla, e sono metà del catalogo.
+    """
+    righe, _ = cerca_indicatori(con, testo, unita="ospedale")
+    utili = [r for r in righe if r[2] != "info_agg"]
+    if not utili:
+        return None, righe
+    volumi = [r for r in utili if r[2] == "volume"]
+    candidati = volumi or utili
+    scelto = max(candidati, key=lambda r: r[4] or 0)
+    # se restano prestazioni chiaramente diverse, la scelta non è ovvia
+    parole = {r[9] for r in candidati}
+    return scelto, (sorted(candidati, key=lambda r: -(r[4] or 0)) if len(parole) > 1 else [])
+
+
+def esiti_per_struttura(con, parola_chiave: str, cod_volume: int):
+    """Gli altri indicatori della stessa prestazione, per struttura."""
+    return con.execute("""
+        select m.cod_agenas,
+               string_agg(
+                   i.descrizione || ': ' || m.valore ||
+                   coalesce(' (rif. ' || i.valore_riferimento || ')', ''),
+                   '; ' order by i.cod_indicatore
+               ) as esiti
+        from misure m join indicatori i using (cod_indicatore)
+        where i.parola_chiave = ? and i.cod_indicatore <> ?
+          and i.unita_analisi = 'ospedale' and i.tipo <> 'info_agg'
+          and m.valore is not null
+        group by 1
+    """, [parola_chiave, cod_volume]).fetchall()

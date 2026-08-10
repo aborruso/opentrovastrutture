@@ -234,6 +234,69 @@ def _aggiungi_attese(righe: list[tuple], colonne: list[str], massimo: int = 12
 
 
 @app.command()
+def dove(
+    prestazione: Annotated[str, typer.Argument(help="La prestazione, a parole: 'protesi anca'")],
+    da: Annotated[str, typer.Option("--da", help="Comune di partenza (nome o codice ISTAT)")],
+    entro: Annotated[float | None, typer.Option(help="Raggio in km; se omesso parte da 30 e allarga")] = None,
+    solo_pubbliche: Annotated[bool, typer.Option("--solo-pubbliche")] = False,
+    limite: Annotated[int, typer.Option("--limit")] = 10,
+) -> None:
+    """Dove farsi operare: dalla prestazione alle strutture, in un comando solo.
+
+    Sceglie da sé l'indicatore giusto, allarga il raggio se i risultati sono
+    pochi, e affianca ai volumi gli esiti con il riferimento nazionale.
+    """
+    con = _con()
+
+    comuni = q.risolvi_comune(con, da)
+    if not comuni:
+        err.print(f"[red]comune «{da}» non trovato[/red]")
+        raise typer.Exit(1)
+    if len(comuni) > 1:
+        err.print(f"[yellow]«{da}» è ambiguo:[/yellow] " + ", ".join(f"{c[1]} ({c[0]})" for c in comuni[:10]))
+        raise typer.Exit(1)
+    _, nome_comune, lat, lon = comuni[0]
+
+    scelto, alternative = q.scegli_indicatore(con, prestazione)
+    if scelto is None:
+        asl, _ = q.cerca_indicatori(con, prestazione, unita="asl")
+        if asl:
+            err.print(f"[yellow]«{prestazione}» in questi dati è misurata per ASL di residenza, "
+                      "non per struttura.[/yellow]")
+            err.print(f"[dim]{AVVISO_ASL}[/dim]")
+        else:
+            err.print(f"[red]nessuna prestazione corrisponde a «{prestazione}»[/red]")
+        raise typer.Exit(1)
+    if alternative:
+        err.print(f"[yellow]«{prestazione}» corrisponde a prestazioni diverse: preciso quale.[/yellow]")
+        _emetti([a[:5] for a in alternative[:8]],
+                ["cod_indicatore", "descrizione", "tipo", "unita_analisi", "n_strutture"],
+                "Prestazioni possibili")
+        raise typer.Exit(1)
+
+    cod, descrizione, _, _, _, anno, _, _, fonte, parola = scelto
+    err.print(f"[dim]{descrizione} — {fonte}, anno {anno} — origine {nome_comune}[/dim]")
+
+    # raggio: quello chiesto, oppure 30 allargato finché i risultati non bastano
+    raggi = [entro] if entro else [30, 40, 50]
+    for raggio in raggi:
+        righe, colonne = q.strutture_vicine(con, cod, lat, lon, raggio, solo_pubbliche, limite)
+        if len(righe) >= 3 or raggio == raggi[-1]:
+            break
+        err.print(f"[dim]entro {raggio} km solo {len(righe)} strutture: allargo[/dim]")
+    if entro is None and raggio != raggi[0]:
+        err.print(f"[dim]raggio finale: {raggio} km[/dim]")
+
+    esiti = dict(q.esiti_per_struttura(con, parola, cod))
+    i_ag = colonne.index("cod_agenas")
+    righe = [tuple(r) + (esiti.get(r[i_ag]),) for r in righe]
+    colonne = colonne + ["esiti"]
+
+    _emetti(righe, colonne, descrizione,
+            ["nome", "comune", "km", "valore", "esiti", "telefono_prenotazioni"])
+
+
+@app.command()
 def struttura(
     cod_agenas: Annotated[int, typer.Argument(help="Codice AGENAS della struttura")],
     prestazioni: Annotated[bool, typer.Option("--prestazioni", help="Elenca le prestazioni erogate")] = False,

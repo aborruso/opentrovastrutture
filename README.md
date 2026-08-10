@@ -17,6 +17,104 @@ La distinzione non è dichiarata dal portale e non è deducibile dal tipo di ind
 
 I dati sono **PNE edizione 2025, anno di riferimento 2024**, e coprono **procedure ospedaliere**, non la specialistica ambulatoriale. Non contengono la disponibilità reale di prenotazione: per quella serve il CUP regionale.
 
+## Come stanno le cose
+
+AGENAS pubblica i dati sanitari su **due portali diversi**, con due filosofie opposte. Questo strumento li usa entrambi, ma non allo stesso modo.
+
+```mermaid
+graph TB
+    subgraph TS["🟢 trovastrutture.agenas.it"]
+        direction TB
+        API["API agenas/v1<br/>pubblica, senza autenticazione"]
+        API --> IND["412 indicatori<br/>volumi ed esiti"]
+        API --> STR["1.197 strutture<br/>83 campi ciascuna"]
+        API --> TER["11.738 strutture territoriali<br/>RSA, hospice, consultori"]
+        API --> DIS["568 distretti sanitari"]
+    end
+
+    subgraph PT["🔴 portaletrasparenzaservizisanitari.it"]
+        direction TB
+        PBI["Cruscotto Power BI<br/>nessun file scaricabile"]
+        PBI --> ATT["Attese per struttura<br/>e prestazione"]
+    end
+
+    TS -.->|"estrazione una volta sola"| DB[("Parquet<br/>2 MB")]
+    DB --> CLI["opentrovastrutture"]
+    PT -.->|"interrogazione live<br/>e fragile"| CLI
+
+    style TS fill:#e8f5e9,stroke:#2e7d32
+    style PT fill:#ffebee,stroke:#c62828
+    style CLI fill:#e3f2fd,stroke:#1565c0
+```
+
+Il primo espone un'API pubblica da cui si estrae tutto una volta e si pubblica il risultato. Il secondo tiene i dati dentro un cruscotto proprietario da cui si può solo guardare: per interrogarlo bisogna comporre le richieste che fa il browser, ed è per questo che il comando `attese` è l'unico fragile.
+
+### Come si legano gli oggetti
+
+```mermaid
+erDiagram
+    INDICATORI ||--o{ MISURE : "misurato in"
+    STRUTTURE  ||--o{ MISURE : "riferito a"
+    COMUNI     ||--o{ STRUTTURE : "situata in"
+    STRUTTURE  ||..o{ ATTESE_PNLA : "cod_istituto"
+
+    INDICATORI {
+        int cod_indicatore PK
+        string descrizione
+        string tipo "volume, tasso, info_agg"
+        string unita_analisi "ospedale oppure asl"
+        double valore_riferimento
+    }
+    MISURE {
+        int cod_indicatore FK
+        int cod_agenas FK
+        double valore
+        double valore_italia
+        string anno "2024"
+    }
+    STRUTTURE {
+        int cod_agenas PK "chiave del portale"
+        string cod_istituto "codice ministeriale"
+        string nome
+        double lat
+        double lon
+        string telefono_prenotazioni
+        string link_cup
+    }
+    COMUNI {
+        string cod_comune PK "ISTAT"
+        double lat
+        double lon
+    }
+    ATTESE_PNLA {
+        string struttura "codice, spesso locale"
+        string prestazione
+        string classe_tempo
+        int prenotazioni
+    }
+```
+
+Due cose da leggere in questo schema. Il join interno passa da **`cod_agenas`**, la chiave del portale; **`cod_istituto`** è il codice ministeriale, ed è l'unico aggancio possibile verso la PNLA — tratteggiato perché regge solo per le poche strutture che la PNLA identifica in quel modo. E i **comuni** non vengono da AGENAS: sono i centroidi dei limiti amministrativi ISTAT, perché nessuno dei due portali fornisce le coordinate dei comuni.
+
+### Dalla domanda alla risposta
+
+```mermaid
+flowchart TD
+    Q["«dove mi opero di<br/>protesi d'anca vicino a Bologna»"] --> C{"esiste un indicatore<br/>a unità ospedale?"}
+    C -->|no, solo unità ASL| STOP["fermarsi e spiegare:<br/>quel dato misura i residenti,<br/>non dice dove ci si opera"]
+    C -->|sì| P{"la prestazione<br/>è univoca?"}
+    P -->|no| ALT["elencare le alternative"]
+    P -->|sì| R["strutture entro 30 km<br/>allargando se sono poche"]
+    R --> E["affiancare gli esiti<br/>col riferimento nazionale"]
+    E --> A["telefono prenotazioni e CUP"]
+    A --> OUT["risposta"]
+
+    style STOP fill:#ffebee,stroke:#c62828
+    style OUT fill:#e8f5e9,stroke:#2e7d32
+```
+
+Il ramo che si interrompe conta quanto quello che arriva in fondo: è la protezione contro l'errore peggiore che questi dati consentono, cioè indicare un'azienda territoriale come luogo dove farsi operare.
+
 ## Installazione
 
 ```bash
