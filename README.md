@@ -71,7 +71,27 @@ opentrovastrutture vicino 082006 -i 124
 
 ## Dati
 
-I dati estratti sono in [`data/pubblicati/`](data/pubblicati/) in CSV, Parquet e GeoJSON, con il loro [manifesto di provenienza](data/pubblicati/README.md). Si rigenerano con `opentrovastrutture sync && opentrovastrutture esporta`.
+I dati estratti sono pubblicati nelle [release](https://github.com/aborruso/opentrovastrutture/releases) di questo repository, in Parquet, con un `MANIFESTO.json` che riporta conteggi e impronte del contenuto. Non sono versionati nel repository: cambiano di rado e per intero, e la storia di git non è il posto giusto per tenerli.
+
+Sono gli stessi file che la CLI scarica al primo uso, quindi si possono anche adoperare da soli, senza installare nulla:
+
+```bash
+duckdb -c "load httpfs;
+  select nome, valore from read_parquet('https://github.com/aborruso/opentrovastrutture/releases/latest/download/misure.parquet') m
+  join read_parquet('https://github.com/aborruso/opentrovastrutture/releases/latest/download/strutture.parquet') s using (cod_agenas)
+  where m.cod_indicatore = 124 order by valore desc limit 5"
+```
+
+Un [workflow mensile](.github/workflows/aggiorna-dati.yml) controlla con una decina di richieste se la fonte è cambiata, e solo in quel caso riestrae e pubblica una release nuova.
+
+Per generarli in proprio servono due passaggi, il primo dei quali interroga AGENAS per circa mezz'ora:
+
+```bash
+opentrovastrutture sync --da-api
+opentrovastrutture esporta
+```
+
+Oltre al Parquet, `esporta` produce anche CSV e — per strutture, distretti e assistenza territoriale — GeoJSON.
 
 ## Licenza
 
