@@ -75,11 +75,13 @@ opentrovastrutture -o json attese --struttura 190332
 
 Interroga in tempo reale la Piattaforma Nazionale Liste di Attesa, che riguarda la **specialistica ambulatoriale** (visite ed esami), non l'intervento cercato.
 
-Nella maggior parte delle ricerche su procedure chirurgiche le colonne resteranno vuote, e la ragione va spiegata a chi chiede: la PNLA copre molte strutture, ma sono in larga parte ambulatori e poliambulatori, non gli ospedali che operano. In Sicilia, per dire, le due fonti hanno 2 strutture in comune su 132.
+**Nella maggior parte dei casi le colonne resteranno vuote, e la ragione va spiegata a chi chiede**: non è un dato mancante, sono due insiemi di strutture diversi. La PNLA censisce ambulatori e poliambulatori che erogano visite ed esami, non gli ospedali che operano. Le strutture in comune sono pochissime: 5 su 89 in Emilia-Romagna, 2 su 132 in Sicilia, 0 su 63 in Puglia.
 
 Restituisce la distribuzione delle prenotazioni per classe di giorni, non la prima data disponibile. Non presentare mai questi numeri come «il tempo di attesa per l'intervento».
 
-Il parametro `--limit` non è un filtro ma la dimensione della finestra di righe che il cruscotto restituisce: su una regione grande un limite basso fa sembrare assenti strutture che ci sono. Per una struttura specifica usa sempre `--struttura <cod_istituto>`.
+Non sommare le classi fino a una soglia unica presentandola come «quota garantita»: il Piano nazionale fissa tempi diversi per classe di priorità (10 giorni per le brevi, 30 per le differibili, 120 per le programmate), e un taglio unico conta come fuori tempo prestazioni che sono nei tempi.
+
+Il parametro `--limit` non è un filtro ma la dimensione della finestra di righe restituite: su una regione grande un limite basso fa sembrare assenti strutture che ci sono. Per una struttura specifica usa sempre `--struttura <cod_istituto>`.
 
 ## Come leggere i valori
 

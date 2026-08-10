@@ -64,13 +64,15 @@ opentrovastrutture attese --regione lombardia --prestazione ecografica
 opentrovastrutture vicino Partinico -i 124 --entro 40 --attese
 ```
 
-`attese` è l'unico comando che non usa il database locale: interroga in tempo reale il cruscotto della [Piattaforma Nazionale Liste di Attesa](https://www.portaletrasparenzaservizisanitari.it/pnla/), perché AGENAS non pubblica quei dati in alcun formato scaricabile. Il collegamento con le strutture è il codice ministeriale (`cod_istituto`).
+`attese` è l'unico comando che non usa il database locale: interroga in tempo reale il cruscotto della [Piattaforma Nazionale Liste di Attesa](https://www.portaletrasparenzaservizisanitari.it/pnla/), perché AGENAS non pubblica quei dati in alcun formato scaricabile. Il funzionamento del cruscotto e i suoi limiti sono documentati in [`docs/pnla.md`](docs/pnla.md).
 
-La PNLA copre molte strutture — in Sicilia se ne contano oltre 360 — ma sono in larga parte **strutture diverse** da quelle di Trova Strutture: ambulatori e poliambulatori che erogano visite ed esami, non gli ospedali che eseguono interventi. La sovrapposizione è minima: sempre in Sicilia, 2 strutture su 132. Per questo `--attese` in una ricerca su una procedura chirurgica riporta dati solo per poche strutture, e non perché il dato manchi: riguarda un altro pezzo del servizio sanitario.
+**Le colonne delle attese resteranno vuote quasi sempre, ed è corretto così.** La PNLA censisce le strutture che erogano visite ed esami — ambulatori, poliambulatori — mentre qui ci sono gli ospedali che eseguono procedure: sono insiemi in larga parte diversi. Misurato su tre regioni, le strutture in comune sono 5 su 89 in Emilia-Romagna, 2 su 132 in Sicilia, 0 su 63 in Puglia. Si aggiunge che nel cruscotto le strutture non hanno denominazione e il codice non ha un formato unico — convivono codici ministeriali e progressivi locali, questi ultimi non univoci fra regioni.
 
-Altri due limiti. Il comando restituisce la **distribuzione delle prenotazioni per classe di giorni di attesa**, non la prima data disponibile: per quella serve il CUP. E il servizio risponde **a finestre**: `--limit` non è un filtro ma il numero di righe che il cruscotto restituisce, quindi un limite basso su una regione grande fa sembrare assenti strutture che ci sono. Per interrogare una struttura specifica conviene sempre `--struttura <codice>`, che è mirato e completo.
+Il comando riguarda la **specialistica ambulatoriale** (visite ed esami), non le procedure ospedaliere del resto dello strumento, e restituisce la **distribuzione delle prenotazioni per classe di giorni**, non la prima data disponibile: per quella serve il CUP.
 
-È anche il comando più fragile, perché appoggia su un cruscotto che AGENAS può ripubblicare in qualsiasi momento. Nulla è cablato — chiave, modello e report vengono riletti a ogni invocazione dalla pagina pubblica — ma se il cruscotto cambia struttura il comando lo dichiara ed esce, invece di restituire dati sbagliati.
+`--limit` non è un filtro ma il numero di righe che il cruscotto restituisce: un limite basso su una regione grande fa sembrare assenti strutture che ci sono. Per una struttura specifica usare sempre `--struttura <codice>`, che è mirato e completo.
+
+È anche il comando più fragile, perché appoggia su un cruscotto che AGENAS può ripubblicare in qualsiasi momento. Nulla è cablato, ma se il cruscotto cambia struttura il comando lo dichiara ed esce, invece di restituire dati sbagliati.
 
 Ogni comando accetta `-o table|json|csv`. I dati vanno su stdout, gli avvisi su stderr: la CLI è pensata per essere composta in pipeline o guidata da un agente.
 

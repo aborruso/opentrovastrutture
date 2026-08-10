@@ -226,6 +226,9 @@ def _aggiungi_attese(righe: list[tuple], colonne: list[str], massimo: int = 12
 
     err.print(f"[dim]PNLA: dati per {len(conteggi)} strutture su {len(codici)} interrogate. "
               f"Dettaglio: opentrovastrutture attese --struttura <cod_istituto>[/dim]")
+    if not conteggi:
+        err.print("[dim]La PNLA censisce soprattutto ambulatori, non gli ospedali che operano: "
+                  "le strutture in comune sono pochissime. Vedi docs/pnla.md[/dim]")
     fuori = [tuple(r) + conteggi.get(r[i_ist], (None, None)) for r in righe]
     return fuori, colonne + ["pnla_prestazioni", "pnla_prenotazioni"]
 
