@@ -107,6 +107,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="dati-$(date +%F)"
+          # una seconda estrazione nello stesso giorno non deve fallire sul tag:
+          # si aggiornano gli asset della release gia' esistente
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "release $tag gia' presente: ne aggiorno gli asset"
+            gh release upload "$tag" --clobber \
+              data/pubblicati/*.parquet data/pubblicati/MANIFESTO.json
+            exit 0
+          fi
           gh release create "$tag" \
             --title "Dati Trova Strutture — estrazione del $(date +%d/%m/%Y)" \
             --notes "Estrazione automatica dall'API \`agenas/v1\` di [Trova Strutture](https://trovastrutture.agenas.it/).
