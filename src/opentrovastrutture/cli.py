@@ -48,8 +48,23 @@ AVVISO_ASL = (
 _stato: dict[str, object] = {"formato": Formato.table}
 
 
-def _emetti(righe: list[tuple], colonne: list[str], titolo: str = "") -> None:
+def _emetti(righe: list[tuple], colonne: list[str], titolo: str = "",
+            essenziali: list[str] | None = None) -> None:
+    """Emette i risultati. In tabella si mostrano solo le colonne `essenziali`.
+
+    Un terminale non regge dieci campi: spezzati carattere per carattere
+    diventano illeggibili. JSON e CSV, che servono a essere elaborati,
+    restituiscono sempre tutto.
+    """
     formato = _stato["formato"]
+    if formato == Formato.table and essenziali:
+        tenute = [i for i, c in enumerate(colonne) if c in essenziali]
+        if 1 < len(tenute) < len(colonne):
+            nascoste = len(colonne) - len(tenute)
+            righe = [tuple(r[i] for i in tenute) for r in righe]
+            colonne = [colonne[i] for i in tenute]
+            if righe:
+                err.print(f"[dim]{nascoste} colonne nascoste: -o json o -o csv per averle tutte[/dim]")
     if formato == Formato.json:
         json.dump([dict(zip(colonne, r, strict=True)) for r in righe],
                   sys.stdout, ensure_ascii=False, indent=1, default=str)
@@ -116,7 +131,8 @@ def cerca(
         if tutte:
             err.print(f"[yellow]Nessun indicatore su ospedali, ma {len(tutte)} su altre unità.[/yellow]")
             err.print(f"[dim]{AVVISO_ASL}[/dim]")
-    _emetti(righe, colonne, f"Indicatori per «{testo}»")
+    _emetti(righe, colonne, f"Indicatori per «{testo}»",
+            ["cod_indicatore", "descrizione", "tipo", "unita_analisi", "n_strutture"])
 
 
 @app.command()
@@ -139,7 +155,8 @@ def strutture(
         err.print(f"[yellow]Attenzione: indicatore a unità ASL.[/yellow] [dim]{AVVISO_ASL}[/dim]")
     righe, colonne = q.strutture_per_indicatore(
         con, cod_indicatore, regione, provincia, solo_pubbliche, limite)
-    _emetti(righe, colonne, f"{info[0]} ({info[2]}, {info[3]})")
+    _emetti(righe, colonne, f"{info[0]} ({info[2]}, {info[3]})",
+            ["cod_agenas", "nome", "comune", "provincia", "valore", "valore_italia"])
 
 
 @app.command()
@@ -168,7 +185,8 @@ def vicino(
         err.print(f"[yellow]Attenzione: indicatore a unità ASL.[/yellow] [dim]{AVVISO_ASL}[/dim]")
     righe, colonne = q.strutture_vicine(con, cod_indicatore, lat, lon, entro, solo_pubbliche, limite)
     err.print(f"[dim]origine: {nome} ({cod}) — raggio {entro} km, distanza in linea d'aria[/dim]")
-    _emetti(righe, colonne, info[0] if info else "")
+    _emetti(righe, colonne, info[0] if info else "",
+            ["cod_agenas", "nome", "comune", "km", "valore", "telefono_prenotazioni"])
 
 
 @app.command()
@@ -180,7 +198,8 @@ def struttura(
     con = _con()
     if prestazioni:
         righe, colonne = q.prestazioni_di_struttura(con, cod_agenas)
-        _emetti(righe, colonne, f"Prestazioni della struttura {cod_agenas}")
+        _emetti(righe, colonne, f"Prestazioni della struttura {cod_agenas}",
+                ["cod_indicatore", "descrizione", "tipo", "valore", "valore_italia"])
         return
     righe, colonne = q.scheda_struttura(con, cod_agenas)
     if not righe:
@@ -206,7 +225,8 @@ def distretti(
     """Distretti sanitari: la porta d'accesso all'assistenza territoriale."""
     con = _con()
     righe, colonne = q.distretti(con, comune, regione)
-    _emetti(righe, colonne, "Distretti sanitari")
+    _emetti(righe, colonne, "Distretti sanitari",
+            ["regione", "asl", "distretto", "indirizzo", "popolazione"])
 
 
 @app.command()
@@ -224,7 +244,8 @@ def territoriale(
         _emetti(righe, colonne, "Tipi di struttura territoriale")
         return
     righe, colonne = q.territoriale(con, tipo, regione, comune, limite)
-    _emetti(righe, colonne, "Assistenza territoriale")
+    _emetti(righe, colonne, "Assistenza territoriale",
+            ["struttura", "assistenza_erogata", "comune", "provincia", "telefono"])
 
 
 @app.command("agent-context")
