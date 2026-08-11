@@ -557,7 +557,7 @@ def agent_context() -> None:
                          "il nome della struttura",
             "popolazione": "popolazione del distretto",
             "nome_pnla": "grafia con cui il cruscotto PNLA scrive quella regione, "
-                         "quando e' diversa da quella del database (comando regioni)",
+                         "quando è diversa da quella del database (comando regioni)",
             "territorio": "regione o provincia, a seconda dell'argomento (comando copertura)",
             "pct_telefono": "percentuale di strutture con telefono di prenotazione (copertura)",
             "pct_cup": "percentuale di strutture con CUP regionale (copertura)",
@@ -574,8 +574,8 @@ def agent_context() -> None:
             "i dati sono PNE edizione 2025, anno 2024, una sola misura per struttura: non c'è serie storica",
             "attese (PNLA) riguarda la specialistica ambulatoriale, non le procedure ospedaliere: "
             "le colonne restano vuote quasi sempre, ed è corretto",
-            "--regione accetta forme abbreviate e refusi: e' risolto sul vocabolario "
-            "delle 21 regioni, e se e' ambiguo esce con 1 elencando i candidati invece "
+            "--regione accetta forme abbreviate e refusi: è risolto sul vocabolario "
+            "delle 21 regioni, e se è ambiguo esce con 1 elencando i candidati invece "
             "di sceglierne uno; 'regioni' restituisce l'elenco",
             "classe_tempo non va sommata a una soglia unica: il Piano nazionale "
             "fissa tempi diversi per priorità (10/30/120 giorni)",
