@@ -1,5 +1,13 @@
 # LOG
 
+## 2026-08-11
+
+- **Esiti strutturati.** In `-o json` il campo `esiti` di `dove` è una lista di `{descrizione, valore, riferimento}` invece di una frase: era l'unico campo che un agente doveva riparsare a mano. `string_agg` tolto dalla query, raggruppamento in Python; tabella e CSV mostrano la stringa di prima.
+- **`cerca` esce con 1 quando la prestazione esiste solo a unità ASL.** Un `[]` con uscita 0 si legge come «nessun ospedale la eroga». Stdout resta JSON valido: `-o json ... | jq` non si rompe.
+- **`agent-context` descrive i campi** (semantica di ogni colonna e sei regole di lettura, `versione_schema` 2). Dichiarate le due colonne omonime: `tipo` è il tipo di indicatore in `cerca` ma il tipo di struttura in `strutture`; `struttura` è un codice PNLA in `attese` e un nome in `territoriale`.
+- Trovato provandolo: una lista di esiti vuota affiorava in tabella e in CSV come `[]`. Corretto, con test.
+- `esiti` può contenere due voci con la stessa descrizione: 25 coppie `cod_agenas`/`cod_indicatore` hanno più stabilimenti. Difetto preesistente della base dati, non della modifica; in JSON però sembra un dato distinto, quindi `agent-context` avvisa di non mediarle.
+
 ## 2026-08-10
 
 - Analizzato <https://trovastrutture.agenas.it/> (AGENAS, Portale della Trasparenza). Trovato il namespace REST **`agenas/v1`**: 7 endpoint GET pubblici, senza autenticazione, cookie, token o CSRF. Parametri non dichiarati nello schema, ricavati da `wp-content/themes/trovastrutture/js/funzioni_mappa.js`.

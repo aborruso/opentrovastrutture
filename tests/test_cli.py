@@ -37,10 +37,23 @@ def test_cerca_restituisce_le_colonne_attese():
     assert {"cod_indicatore", "descrizione", "tipo", "unita_analisi"} <= set(righe[0])
 
 
-def test_cerca_esclude_gli_indicatori_asl():
-    """L'appendicectomia è misurata per ASL: non deve comparire fra i risultati."""
+def test_cerca_solo_asl_esce_con_uno():
+    """L'appendicectomia è misurata per ASL: va segnalato come errore, non
+    come assenza di dati — un agente che vede `[]` con exit 0 concluderebbe
+    che nessun ospedale la eroga. Stdout resta JSON valido: l'uscita diversa
+    da zero non deve rompere una pipeline con jq."""
     r = esegui("-o", "json", "cerca", "appendicectomia")
+    assert r.exit_code == 1
     assert json.loads(r.stdout) == []
+    assert "ASL" in r.output
+
+
+def test_cerca_mostra_gli_asl_se_richiesti_esplicitamente():
+    r = esegui("-o", "json", "cerca", "appendicectomia", "--unita", "asl")
+    assert r.exit_code == 0
+    righe = json.loads(r.stdout)
+    assert righe
+    assert {riga["unita_analisi"] for riga in righe} == {"asl"}
 
 
 def test_dove_risponde_con_esiti_e_contatti():
@@ -52,6 +65,38 @@ def test_dove_risponde_con_esiti_e_contatti():
     assert prima["valore"] > 0
     assert {"km", "esiti", "telefono_prenotazioni", "link_cup"} <= set(prima)
     assert righe == sorted(righe, key=lambda x: x["km"]), "non ordinate per distanza"
+
+
+def test_dove_esiti_strutturati_in_json():
+    """Gli esiti in JSON sono una lista di oggetti, non una stringa: un agente
+    deve poterli filtrare e ordinare."""
+    r = esegui("-o", "json", "dove", "protesi anca", "--da", "Bologna", "--limit", "5")
+    assert r.exit_code == 0
+    righe = json.loads(r.stdout)
+    assert all(isinstance(riga["esiti"], list) for riga in righe)
+    con_esiti = [riga["esiti"] for riga in righe if riga["esiti"]]
+    assert con_esiti, "nessuna struttura con esiti: la struttura del dato è cambiata"
+    assert {"descrizione", "valore", "riferimento"} <= set(con_esiti[0][0])
+
+
+def test_esiti_vuoti_non_diventano_parentesi_quadre():
+    """In tabella e in CSV una lista vuota va resa come cella vuota: `[]` è la
+    lista Python che affiora, e chi legge non sa cosa significhi."""
+    from opentrovastrutture.cli import _per_display
+
+    assert _per_display([]) == ""
+    assert _per_display([{"descrizione": "x", "valore": 1.0, "riferimento": None}]) == "x: 1.0"
+
+
+def test_agent_context_descrive_i_campi():
+    """agent-context deve permettere a un agente di leggere l'output senza
+    dover consultare README o skill fuori dalla CLI."""
+    r = esegui("-o", "json", "agent-context")
+    assert r.exit_code == 0
+    ctx = json.loads(r.stdout)
+    assert ctx["versione_schema"] == 2
+    assert "valore" in ctx["campi"] and "valore_italia" in ctx["campi"]
+    assert any("direzione_desiderata" in regola for regola in ctx["regole_lettura"])
 
 
 def test_dove_si_ferma_se_la_prestazione_e_misurata_per_asl():
