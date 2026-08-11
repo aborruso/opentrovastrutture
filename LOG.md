@@ -8,6 +8,7 @@
 - **`agent-context` descrive i campi** (semantica di ogni colonna e sei regole di lettura, `versione_schema` 2). Dichiarate le due colonne omonime: `tipo` è il tipo di indicatore in `cerca` ma il tipo di struttura in `strutture`; `struttura` è un codice PNLA in `attese` e un nome in `territoriale`.
 - Trovato provandolo: una lista di esiti vuota affiorava in tabella e in CSV come `[]`. Corretto, con test.
 - `esiti` può contenere due voci con la stessa descrizione: 25 coppie `cod_agenas`/`cod_indicatore` hanno più stabilimenti. Difetto preesistente della base dati, non della modifica; in JSON però sembra un dato distinto, quindi `agent-context` avvisa di non mediarle.
+- **Deciso di non ottimizzare `dove`**, che costruisce gli esiti per tutte le strutture della prestazione e non solo per quelle stampate. Il caso peggiore misurato è «tumore mammella» con 3.031 righe di quattro campi corti: filtrare sui `cod_agenas` già selezionati costerebbe più codice del risparmio. Se un giorno servisse, è una clausola in `query.esiti_per_struttura`. Discusso in <https://github.com/aborruso/opentrovastrutture/pull/1>.
 
 ## 2026-08-10
 
