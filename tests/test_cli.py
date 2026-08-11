@@ -159,7 +159,6 @@ def test_struttura_inesistente_esce_con_uno():
     assert esegui("struttura", "999999").exit_code == 1
 
 
-
 def test_copertura_restituisce_le_colonne_attese():
     """copertura misura quanto varia la pubblicazione dei dati di contatto:
     un agente deve poter leggere le percentuali senza ambiguità."""
