@@ -2,6 +2,12 @@
 
 ## 2026-08-11
 
+- **Nuovo comando `copertura`.** Misura la quota di strutture con telefono di prenotazione, CUP, link alle liste di attesa, coordinate e PEC, per regione o (con `--regione`) per provincia. Emerso dai commenti del post LinkedIn di Tironi: l'advocacy data-driven sulla disparità regionale. `agent-context` aggiornato (`versione_schema` 3), README e skill documentati, 3 test nuovi.
+- **Traduzione in codice di altri due spunti dai commenti.** Il telefono come primo contatto azionabile (Lucchi: il 70% prenota al telefono): in `vicino` e `dove` `telefono_prenotazioni` ora precede `valore`/`esiti`. L'avviso "trovare non basta, il calendario può essere bloccato" (Saccavini): `vicino`, `dove` e `struttura` chiudono con un avviso su stderr, senza inquinare stdout JSON. Test nuovo.
+- **`link_prenotazioni` esposto in `vicino` e `dove`.** Il link di prenotazione diretto della struttura era selezionato solo in scheda, non nelle query di ricerca: su 692 strutture è diverso dal `link_cup` regionale, e per "dove prenoto qui?" va preferito. Aggiunto alla SELECT di `strutture_vicine`, documentato in skill e agent-context (`versione_schema` 4). Test nuovo.
+- Verificato il join per l'arricchimento con dati dimensionali ISTAT via opensituas: `cod_regione` nelle strutture è a 3 cifre (region code × 10), con le province autonome sdoppiate (`041` Bolzano, `042` Trento → entrambi `04`); il join su `lpad(cod_regione/10, 2, '0')` mappa a opensituas. Per la popolazione delle province autonome serve il dato provincia di opensituas, non quello regione.
+
+
 - **Esiti strutturati.** In `-o json` il campo `esiti` di `dove` è una lista di `{descrizione, valore, riferimento}` invece di una frase: era l'unico campo che un agente doveva riparsare a mano. `string_agg` tolto dalla query, raggruppamento in Python; tabella e CSV mostrano la stringa di prima.
 - **`cerca` esce con 1 quando la prestazione esiste solo a unità ASL.** Un `[]` con uscita 0 si legge come «nessun ospedale la eroga». Stdout resta JSON valido: `-o json ... | jq` non si rompe.
 - **I codici di uscita sono dichiarati in `agent-context`**: 0 nessuna corrispondenza, 1 non posso rispondere come chiesto, 2 guasto. Scrivendo quella riga si è visto che `vicino -i <codice inesistente>` usciva con 0 e lista vuota, mentre `strutture` usciva con 1: allineato al secondo.

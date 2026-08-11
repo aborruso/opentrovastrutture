@@ -66,6 +66,8 @@ opentrovastrutture -o json struttura 1729 --prestazioni
 
 La scheda contiene `telefono_prenotazioni`, `link_cup` (il CUP della regione), `pec`, `link_liste_attesa` (la pagina regionale di monitoraggio dei tempi), `carta_servizi`. Sono i dati con cui una persona può agire davvero: vanno sempre riportati.
 
+In `vicino`, `dove` e `struttura` c'è anche `link_prenotazioni`: il link di **prenotazione diretto della struttura**, quando esiste. È diverso da `link_cup` — il portale regionale — e in quasi seicento casi punta altrove: va preferito quando si chiede «dove prenoto qui?», mentre il CUP serve per il canale regionale unico.
+
 ### 4. Tempi di attesa (facoltativo)
 
 ```bash
@@ -106,9 +108,9 @@ Vanno dichiarati esplicitamente, ogni volta che sono pertinenti:
 
 ## Come rispondere
 
-Apri dicendo quale indicatore hai usato, con l'anno e la fonte. Poi una tabella con: struttura, comune, distanza, volume annuo, esiti a confronto con la media nazionale, telefono per prenotare.
+Apri dicendo quale indicatore hai usato, con l'anno e la fonte. Poi una tabella con: struttura, comune, distanza, telefono per prenotare, volume annuo, esiti a confronto con la media nazionale.
 
-Chiudi con un'indicazione pratica — chi chiamare per primo e perché — e con quello che resta da verificare presso la struttura: disponibilità, tempi, eventuali requisiti di accesso.
+Chiudi con un'indicazione pratica — chi chiamare per primo e perché — e con quello che resta da verificare presso la struttura: disponibilità, tempi, eventuali requisiti di accesso. La CLI lo ricorda da sola a ogni risposta (`vicino`, `dove`, `struttura`): i dati mostrano dove la prestazione viene eseguita, non se oggi c'è posto.
 
 Non trasformare mai questi dati in un consiglio clinico. Dicono dove una procedura viene eseguita più spesso e con quali esiti medi: la scelta della procedura, dell'urgenza e del percorso resta al medico.
 
@@ -128,4 +130,6 @@ opentrovastrutture agent-context
 
 Restituisce conteggi, semantica dei campi, avvertenza sull'unità di analisi e flusso tipico, in JSON.
 
-Altri comandi: `distretti` (i distretti sanitari, porta d'accesso al territorio), `territoriale` (RSA, hospice, consultori, SerD — con `--tipi` per l'elenco delle tipologie), `esporta`, `sync`.
+Altri comandi: `distretti` (i distretti sanitari, porta d'accesso al territorio), `territoriale` (RSA, hospice, consultori, SerD — con `--tipi` per l'elenco delle tipologie), `copertura` (quota di strutture con telefono, CUP, liste di attesa, coordinate e PEC, per regione o provincia), `esporta`, `sync`.
+
+`copertura` non naviga i dati ma li misura: mostra quanto varia la pubblicazione dei dati di contatto sul territorio. È un dato di advocacy — per esempio che in Campania meno della metà delle strutture ha un telefono di prenotazione censito — e va usato per chiedere alle Regioni di aprire i dati, non per scegliere una struttura.

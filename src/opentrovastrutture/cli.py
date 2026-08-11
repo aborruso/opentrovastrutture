@@ -45,6 +45,20 @@ AVVISO_ASL = (
     "usare --unita asl o --unita tutte per vederli."
 )
 
+# trovare dove si viene operati non basta: il calendario può essere bloccato.
+# Va detto a ogni risposta che indica una struttura, non stampato solo nello skill.
+AVVISO_PRENOTAZIONE = (
+    "Questi dati mostrano dove la prestazione viene eseguita, non se oggi c'è posto. "
+    "La disponibilità reale e la prima data utile si verificano solo chiamando il "
+    "numero censito, o sul CUP regionale."
+)
+
+
+def _avvisa_prenotazione() -> None:
+    """Su stderr, a chiusura di ogni risposta che indica dove andare."""
+    err.print(f"[yellow]{AVVISO_PRENOTAZIONE}[/yellow]")
+
+
 _stato: dict[str, object] = {"formato": Formato.table}
 
 
@@ -217,11 +231,12 @@ def vicino(
         err.print(f"[yellow]Attenzione: indicatore a unità ASL.[/yellow] [dim]{AVVISO_ASL}[/dim]")
     righe, colonne = q.strutture_vicine(con, cod_indicatore, lat, lon, entro, solo_pubbliche, limite)
     err.print(f"[dim]origine: {nome} ({cod}) — raggio {entro} km, distanza in linea d'aria[/dim]")
-    essenziali = ["cod_agenas", "nome", "comune", "km", "valore", "telefono_prenotazioni"]
+    essenziali = ["cod_agenas", "nome", "comune", "km", "telefono_prenotazioni", "valore"]
     if con_attese:
         righe, colonne = _aggiungi_attese(righe, colonne)
         essenziali += ["pnla_prestazioni", "pnla_prenotazioni"]
     _emetti(righe, colonne, info[0], essenziali)
+    _avvisa_prenotazione()
 
 
 def _aggiungi_attese(righe: list[tuple], colonne: list[str], massimo: int = 12
@@ -329,7 +344,8 @@ def dove(
     colonne = colonne + ["esiti"]
 
     _emetti(righe, colonne, descrizione,
-            ["nome", "comune", "km", "valore", "esiti", "telefono_prenotazioni"])
+            ["nome", "comune", "km", "telefono_prenotazioni", "valore", "esiti"])
+    _avvisa_prenotazione()
 
 
 @app.command()
@@ -356,8 +372,10 @@ def struttura(
             if v is not None and v != "":
                 t.add_row(c, str(v))
         out.print(t)
+        _avvisa_prenotazione()
     else:
         _emetti(righe, colonne)
+        _avvisa_prenotazione()
 
 
 @app.command()
@@ -391,6 +409,24 @@ def territoriale(
             ["struttura", "assistenza_erogata", "comune", "provincia", "telefono"])
 
 
+
+@app.command()
+def copertura(
+    regione: Annotated[str | None, typer.Option(
+        help="Dettaglio per provincia di una regione")] = None,
+) -> None:
+    """Quota di strutture con telefono, CUP, liste di attesa, coordinate e PEC.
+
+    Senza argomenti, una riga per regione; con --regione, una riga per
+    provincia. È la fotografia di quanto varia la pubblicazione dei dati
+    di contatto sul territorio nazionale.
+    """
+    con = _con()
+    righe, colonne = q.copertura(con, regione)
+    _emetti(righe, colonne, "Copertura dei dati di contatto",
+            ["territorio", "strutture", "pct_telefono", "pct_cup",
+             "pct_attese", "pct_coordinate", "pct_pec"])
+
 @app.command("agent-context")
 def agent_context() -> None:
     """Schema della CLI e semantica dei dati, per l'auto-orientamento di un agente."""
@@ -399,7 +435,7 @@ def agent_context() -> None:
                 for t in ("strutture", "misure", "indicatori", "distretti", "territoriale", "comuni")}
     unita = dict(con.execute("select unita_analisi, count(*) from indicatori group by 1").fetchall())
     json.dump({
-        "versione_schema": 2,
+        "versione_schema": 4,
         "fonte": "API agenas/v1 di https://trovastrutture.agenas.it/",
         "anno_riferimento": "2024 (PNE edizione 2025)",
         "ambito": "procedure ospedaliere e assistenza territoriale; NON specialistica ambulatoriale",
@@ -411,6 +447,13 @@ def agent_context() -> None:
             "cerca <prestazione>  → individua cod_indicatore",
             "vicino <comune> -i <cod_indicatore> --entro 50  → strutture ordinate per distanza",
             "struttura <cod_agenas>  → contatti, CUP, liste di attesa",
+        ],
+        "altri_comandi": [
+            "copertura [--regione X]  → percentuale di strutture con telefono, CUP, "
+            "liste di attesa, coordinate e PEC, per regione o provincia",
+            "distretti [--comune X] [--regione X]  → distretti sanitari",
+            "territoriale [--tipi]  → RSA, hospice, consultori, SerD",
+            "attese --regione X --prestazione X  → tempi di attesa (PNLA)",
         ],
         "opzioni_globali": {"-o": ["table", "json", "csv"]},
         "codici_uscita": {
@@ -457,6 +500,8 @@ def agent_context() -> None:
             "comune": "comune della struttura",
             "telefono_prenotazioni": "telefono per prenotare",
             "link_cup": "CUP regionale",
+            "link_prenotazioni": "link di prenotazione diretto della struttura; "
+                                  "spesso diverso dal link_cup, va preferito per 'dove prenoto qui'",
             "pec": "posta elettronica certificata",
             "link_liste_attesa": "pagina regionale di monitoraggio dei tempi",
             "pnla_prestazioni": "prestazioni della struttura nella PNLA (specialistica ambulatoriale); "
@@ -469,6 +514,12 @@ def agent_context() -> None:
                          "locale, non univoco fra regioni); in 'territoriale' è invece "
                          "il nome della struttura",
             "popolazione": "popolazione del distretto",
+            "territorio": "regione o provincia, a seconda dell'argomento (comando copertura)",
+            "pct_telefono": "percentuale di strutture con telefono di prenotazione (copertura)",
+            "pct_cup": "percentuale di strutture con CUP regionale (copertura)",
+            "pct_attese": "percentuale di strutture con link alle liste di attesa (copertura)",
+            "pct_coordinate": "percentuale di strutture georeferenziate (copertura)",
+            "pct_pec": "percentuale di strutture con PEC (copertura)",
         },
         "regole_lettura": [
             "valore è la misura della struttura; valore_italia è il riferimento nazionale, quando esiste",

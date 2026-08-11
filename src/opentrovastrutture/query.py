@@ -133,8 +133,8 @@ def strutture_vicine(con, cod_indicatore: int, lat: float, lon: float,
         filtri.append("s.is_pubblico")
     sql = f"""
         select s.cod_agenas, s.cod_istituto, s.nome, s.comune, s.provincia, s.regione,
-               round({dist}, 1) as km, m.valore, m.valore_italia,
-               s.is_pubblico, s.indirizzo, s.telefono_prenotazioni, s.link_cup
+               round({dist}, 1) as km, s.telefono_prenotazioni, m.valore, m.valore_italia,
+               s.is_pubblico, s.indirizzo, s.link_cup, s.link_prenotazioni
         from misure m join strutture s using (cod_agenas)
         where {' and '.join(filtri)} and {dist} <= {float(entro_km)}
         order by km
@@ -204,6 +204,38 @@ def tipi_territoriali(con):
         select tipo_struttura, count(*) as n from territoriale
         group by 1 order by 2 desc
     """).fetchall(), _colonne(con)
+
+def copertura(con, regione=None):
+    """Quota di strutture con telefono di prenotazione, CUP, liste di attesa,
+    coordinate e PEC, per regione o — con `regione` — per provincia.
+
+    Misura quanto varia la pubblicazione dei dati di contatto sul
+    territorio nazionale: è advocacy data-driven.
+    """
+    gruppo = "provincia" if regione else "regione"
+    filtri = ["regione is not null"]
+    params: list = []
+    if regione:
+        filtri.append("lower(regione) like ?")
+        params.append(f"%{regione.lower()}%")
+    sql = f"""
+        select {gruppo} as territorio,
+               count(*)                                              as strutture,
+               cast(round(avg(cast(telefono_prenotazioni is not null
+                     and telefono_prenotazioni != '' as int)) * 100, 0) as int) as pct_telefono,
+               cast(round(avg(cast(link_cup is not null
+                     and link_cup != '' as int)) * 100, 0) as int)             as pct_cup,
+               cast(round(avg(cast(link_liste_attesa is not null
+                     and link_liste_attesa != '' as int)) * 100, 0) as int)     as pct_attese,
+               cast(round(avg(cast(lat is not null as int)) * 100, 0) as int)   as pct_coordinate,
+               cast(round(avg(cast(pec is not null
+                     and pec != '' as int)) * 100, 0) as int)                   as pct_pec
+        from strutture
+        where {' and '.join(filtri)}
+        group by {gruppo}
+        order by strutture desc
+    """
+    return con.execute(sql, params).fetchall(), _colonne(con)
 
 
 def scegli_indicatore(con, testo: str):

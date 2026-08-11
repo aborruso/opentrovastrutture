@@ -80,6 +80,7 @@ erDiagram
         double lon
         string telefono_prenotazioni
         string link_cup
+        string link_prenotazioni "link diretto; spesso diverso dal CUP"
     }
     COMUNI {
         string cod_comune PK "ISTAT"
@@ -153,7 +154,19 @@ opentrovastrutture vicino Bagheria -i 124 --entro 40
 opentrovastrutture struttura 1729
 ```
 
-Altri comandi: `strutture` (tutte quelle che erogano una prestazione, per volume), `distretti`, `territoriale` (RSA, hospice, consultori, SerD), `esporta`, `agent-context`.
+Altri comandi: `strutture` (tutte quelle che erogano una prestazione, per volume), `distretti`, `territoriale` (RSA, hospice, consultori, SerD), `copertura` (quanto variano i dati di contatto sul territorio), `esporta`, `agent-context`.
+
+### Copertura dei dati di contatto
+
+`copertura` misura quanto varia la pubblicazione dei dati di contatto sul territorio nazionale: per ogni regione (o provincia, con `--regione`) mostra la quota di strutture con telefono di prenotazione, CUP regionale, link alle liste di attesa, coordinate e PEC.
+
+```bash
+opentrovastrutture copertura                    # una riga per regione
+opentrovastrutture copertura --regione sicilia  # dettaglio per provincia
+opentrovastrutture -o csv copertura             # per l'elaborazione
+```
+
+Non è un dato di navigazione ma di qualità: rende verificabile la disparità — quanti ospedali per regione si possono davvero contattare per prenotare. È il numero su cui chiedere alle Regioni di aprire i dati.
 
 ### Tempi di attesa
 
