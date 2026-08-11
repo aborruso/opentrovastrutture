@@ -461,9 +461,11 @@ def regioni() -> None:
     con = _con()
     conteggi = dict(con.execute(
         "select regione, count(*) from strutture where regione is not null group by 1").fetchall())
-    righe = [(r, reg.pnla(r) if reg.pnla(r) != r else "", conteggi.get(r, 0))
-             for r in reg.CANONICHE]
-    _emetti(list(righe), ["regione", "nome_pnla", "n_strutture"], "Regioni riconosciute")
+    righe = []
+    for r in reg.CANONICHE:
+        nome_pnla = reg.pnla(r)
+        righe.append((r, nome_pnla if nome_pnla != r else "", conteggi.get(r, 0)))
+    _emetti(righe, ["regione", "nome_pnla", "n_strutture"], "Regioni riconosciute")
 
 
 @app.command("agent-context")

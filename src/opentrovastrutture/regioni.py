@@ -100,4 +100,13 @@ def risolvi(testo: str) -> str:
     if punteggi and punteggi[0][0] >= SOGLIA:
         return punteggi[0][1]
 
-    raise RegioneSconosciuta(testo, [v for _, v in punteggi[:3]])
+    # le province autonome hanno due chiavi (la PNLA le abbrevia in «PROV. AUTON.»):
+    # senza deduplicare, la stessa regione comparirebbe due volte fra i suggerimenti
+    # e occuperebbe il posto di un'alternativa vera
+    vicine: list[str] = []
+    for _, nome in punteggi:
+        if nome not in vicine:
+            vicine.append(nome)
+        if len(vicine) == 3:
+            break
+    raise RegioneSconosciuta(testo, vicine)

@@ -61,3 +61,12 @@ def test_la_grafia_pnla_e_quella_accertata_sul_cruscotto():
     assert reg.pnla("PROVINCIA AUTONOMA BOLZANO") == "PROV. AUTON. BOLZANO"
     assert reg.pnla("PROVINCIA AUTONOMA TRENTO") == "PROV. AUTON. TRENTO"
     assert reg.pnla("SICILIA") == "SICILIA"
+
+
+def test_i_suggerimenti_non_si_ripetono():
+    """Le province autonome hanno due chiavi, perché la PNLA le abbrevia in
+    «PROV. AUTON.»: senza deduplicare la stessa regione compariva due volte fra
+    i suggerimenti, occupando il posto di un'alternativa vera."""
+    with pytest.raises(reg.RegioneSconosciuta) as e:
+        reg.risolvi("provinc auton bolzan")
+    assert len(e.value.vicine) == len(set(e.value.vicine))
