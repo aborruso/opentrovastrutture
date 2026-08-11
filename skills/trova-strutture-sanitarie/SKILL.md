@@ -83,6 +83,8 @@ Restituisce la distribuzione delle prenotazioni per classe di giorni, non la pri
 
 Non sommare le classi fino a una soglia unica presentandola come «quota garantita»: il Piano nazionale fissa tempi diversi per classe di priorità (10 giorni per le brevi, 30 per le differibili, 120 per le programmate), e un taglio unico conta come fuori tempo prestazioni che sono nei tempi.
 
+`--regione` accetta forme abbreviate e refusi (`emilia`, `aosta`, `sicila`): viene risolto sul vocabolario delle 21 regioni. Se è ambiguo — `provincia autonoma` sono due — la CLI esce con 1 elencando i candidati invece di sceglierne uno. `opentrovastrutture regioni` dà l'elenco, con la grafia che la PNLA usa per ciascuna: lì l'Emilia-Romagna non ha il trattino, la Valle d'Aosta non ha l'apostrofo e le province autonome sono abbreviate in `PROV. AUTON.`.
+
 Il parametro `--limit` non è un filtro ma la dimensione della finestra di righe restituite: su una regione grande un limite basso fa sembrare assenti strutture che ci sono. Per una struttura specifica usa sempre `--struttura <cod_istituto>`.
 
 ## Come leggere i valori
@@ -130,6 +132,6 @@ opentrovastrutture agent-context
 
 Restituisce conteggi, semantica dei campi, avvertenza sull'unità di analisi e flusso tipico, in JSON.
 
-Altri comandi: `distretti` (i distretti sanitari, porta d'accesso al territorio), `territoriale` (RSA, hospice, consultori, SerD — con `--tipi` per l'elenco delle tipologie), `copertura` (quota di strutture con telefono, CUP, liste di attesa, coordinate e PEC, per regione o provincia), `esporta`, `sync`.
+Altri comandi: `distretti` (i distretti sanitari, porta d'accesso al territorio), `territoriale` (RSA, hospice, consultori, SerD — con `--tipi` per l'elenco delle tipologie), `copertura` (quota di strutture con telefono, CUP, liste di attesa, coordinate e PEC, per regione o provincia), `regioni` (i nomi di regione riconosciuti), `esporta`, `sync`.
 
 `copertura` non naviga i dati ma li misura: mostra quanto varia la pubblicazione dei dati di contatto sul territorio. È un dato di advocacy — per esempio che in Campania meno della metà delle strutture ha un telefono di prenotazione censito — e va usato per chiedere alle Regioni di aprire i dati, non per scegliere una struttura.

@@ -16,6 +16,7 @@ from rich.console import Console
 from rich.table import Table
 
 from . import query as q
+from . import regioni as reg
 
 app = typer.Typer(
     add_completion=False,
@@ -57,6 +58,29 @@ AVVISO_PRENOTAZIONE = (
 def _avvisa_prenotazione() -> None:
     """Su stderr, a chiusura di ogni risposta che indica dove andare."""
     err.print(f"[yellow]{AVVISO_PRENOTAZIONE}[/yellow]")
+
+
+
+def _regione(testo: str | None) -> str | None:
+    """Il nome canonico della regione indicata, o uscita 1 con i candidati.
+
+    Le regioni hanno due grafie (database e PNLA) e gli utenti ne scrivono una
+    terza: senza questo passaggio `--regione "emilia-romagna"` interrogava la
+    PNLA, che la chiama «EMILIA ROMAGNA», e tornava a mani vuote come se il
+    dato non esistesse.
+    """
+    if testo is None:
+        return None
+    try:
+        return reg.risolvi(testo)
+    except reg.RegioneAmbigua as e:
+        err.print(f"[red]{e}[/red]")
+        err.print("[dim]indicarne una sola; elenco completo: opentrovastrutture regioni[/dim]")
+        raise typer.Exit(1) from None
+    except reg.RegioneSconosciuta as e:
+        err.print(f"[red]{e}.[/red] [dim]Forse: {', '.join(e.vicine)}[/dim]")
+        err.print("[dim]elenco completo: opentrovastrutture regioni[/dim]")
+        raise typer.Exit(1) from None
 
 
 _stato: dict[str, object] = {"formato": Formato.table}
@@ -193,7 +217,7 @@ def strutture(
     if info[1] == "asl":
         err.print(f"[yellow]Attenzione: indicatore a unità ASL.[/yellow] [dim]{AVVISO_ASL}[/dim]")
     righe, colonne = q.strutture_per_indicatore(
-        con, cod_indicatore, regione, provincia, solo_pubbliche, limite)
+        con, cod_indicatore, _regione(regione), provincia, solo_pubbliche, limite)
     _emetti(righe, colonne, f"{info[0]} ({info[2]}, {info[3]})",
             ["cod_agenas", "nome", "comune", "provincia", "valore", "valore_italia"])
 
@@ -385,7 +409,7 @@ def distretti(
 ) -> None:
     """Distretti sanitari: la porta d'accesso all'assistenza territoriale."""
     con = _con()
-    righe, colonne = q.distretti(con, comune, regione)
+    righe, colonne = q.distretti(con, comune, _regione(regione))
     _emetti(righe, colonne, "Distretti sanitari",
             ["regione", "asl", "distretto", "indirizzo", "popolazione"])
 
@@ -404,7 +428,7 @@ def territoriale(
         righe, colonne = q.tipi_territoriali(con)
         _emetti(righe, colonne, "Tipi di struttura territoriale")
         return
-    righe, colonne = q.territoriale(con, tipo, regione, comune, limite)
+    righe, colonne = q.territoriale(con, tipo, _regione(regione), comune, limite)
     _emetti(righe, colonne, "Assistenza territoriale",
             ["struttura", "assistenza_erogata", "comune", "provincia", "telefono"])
 
@@ -422,10 +446,25 @@ def copertura(
     di contatto sul territorio nazionale.
     """
     con = _con()
-    righe, colonne = q.copertura(con, regione)
+    righe, colonne = q.copertura(con, _regione(regione))
     _emetti(righe, colonne, "Copertura dei dati di contatto",
             ["territorio", "strutture", "pct_telefono", "pct_cup",
              "pct_attese", "pct_coordinate", "pct_pec"])
+
+@app.command()
+def regioni() -> None:
+    """I nomi di regione riconosciuti, con la grafia usata dalla PNLA.
+
+    I comandi con --regione accettano anche forme abbreviate («emilia»,
+    «aosta») e piccoli refusi; questo è l'elenco di riferimento.
+    """
+    con = _con()
+    conteggi = dict(con.execute(
+        "select regione, count(*) from strutture where regione is not null group by 1").fetchall())
+    righe = [(r, reg.pnla(r) if reg.pnla(r) != r else "", conteggi.get(r, 0))
+             for r in reg.CANONICHE]
+    _emetti(list(righe), ["regione", "nome_pnla", "n_strutture"], "Regioni riconosciute")
+
 
 @app.command("agent-context")
 def agent_context() -> None:
@@ -435,7 +474,7 @@ def agent_context() -> None:
                 for t in ("strutture", "misure", "indicatori", "distretti", "territoriale", "comuni")}
     unita = dict(con.execute("select unita_analisi, count(*) from indicatori group by 1").fetchall())
     json.dump({
-        "versione_schema": 4,
+        "versione_schema": 5,
         "fonte": "API agenas/v1 di https://trovastrutture.agenas.it/",
         "anno_riferimento": "2024 (PNE edizione 2025)",
         "ambito": "procedure ospedaliere e assistenza territoriale; NON specialistica ambulatoriale",
@@ -449,6 +488,7 @@ def agent_context() -> None:
             "struttura <cod_agenas>  → contatti, CUP, liste di attesa",
         ],
         "altri_comandi": [
+            "regioni  → i 21 nomi di regione riconosciuti e la grafia usata dalla PNLA",
             "copertura [--regione X]  → percentuale di strutture con telefono, CUP, "
             "liste di attesa, coordinate e PEC, per regione o provincia",
             "distretti [--comune X] [--regione X]  → distretti sanitari",
@@ -514,6 +554,8 @@ def agent_context() -> None:
                          "locale, non univoco fra regioni); in 'territoriale' è invece "
                          "il nome della struttura",
             "popolazione": "popolazione del distretto",
+            "nome_pnla": "grafia con cui il cruscotto PNLA scrive quella regione, "
+                         "quando e' diversa da quella del database (comando regioni)",
             "territorio": "regione o provincia, a seconda dell'argomento (comando copertura)",
             "pct_telefono": "percentuale di strutture con telefono di prenotazione (copertura)",
             "pct_cup": "percentuale di strutture con CUP regionale (copertura)",
@@ -530,6 +572,9 @@ def agent_context() -> None:
             "i dati sono PNE edizione 2025, anno 2024, una sola misura per struttura: non c'è serie storica",
             "attese (PNLA) riguarda la specialistica ambulatoriale, non le procedure ospedaliere: "
             "le colonne restano vuote quasi sempre, ed è corretto",
+            "--regione accetta forme abbreviate e refusi: e' risolto sul vocabolario "
+            "delle 21 regioni, e se e' ambiguo esce con 1 elencando i candidati invece "
+            "di sceglierne uno; 'regioni' restituisce l'elenco",
             "classe_tempo non va sommata a una soglia unica: il Piano nazionale "
             "fissa tempi diversi per priorità (10/30/120 giorni)",
         ],
@@ -553,10 +598,14 @@ def attese(
     """
     from .pnla import PnlaNonDisponibile, contesto, interroga
 
+    # la PNLA usa grafie sue: «EMILIA ROMAGNA», «VALLE DAOSTA», «PROV. AUTON. TRENTO»
+    canonica = _regione(regione)
+
     err.print("[dim]interrogazione live del cruscotto PNLA[/dim]")
     try:
         ctx = contesto()
-        colonne, righe = interroga(ctx, regione, prestazione, struttura, limite)
+        colonne, righe = interroga(ctx, reg.pnla(canonica) if canonica else None,
+                                   prestazione, struttura, limite)
     except PnlaNonDisponibile as e:
         err.print(f"[red]{e}[/red]")
         raise typer.Exit(2) from None

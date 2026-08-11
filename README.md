@@ -154,7 +154,17 @@ opentrovastrutture vicino Bagheria -i 124 --entro 40
 opentrovastrutture struttura 1729
 ```
 
-Altri comandi: `strutture` (tutte quelle che erogano una prestazione, per volume), `distretti`, `territoriale` (RSA, hospice, consultori, SerD), `copertura` (quanto variano i dati di contatto sul territorio), `esporta`, `agent-context`.
+Altri comandi: `strutture` (tutte quelle che erogano una prestazione, per volume), `distretti`, `territoriale` (RSA, hospice, consultori, SerD), `copertura` (quanto variano i dati di contatto sul territorio), `regioni`, `esporta`, `agent-context`.
+
+### Nomi delle regioni
+
+I comandi con `--regione` accettano forme abbreviate e piccoli refusi: `--regione emilia`, `--regione "emilia romagna"` e `--regione EMILIA-ROMAGNA` sono la stessa cosa. Se quanto scritto corrisponde a più regioni la CLI esce con 1 elencandole, invece di sceglierne una.
+
+```bash
+opentrovastrutture regioni
+```
+
+Serve anche a un'altra cosa: la PNLA usa grafie proprie — `EMILIA ROMAGNA` senza trattino, `VALLE DAOSTA` senza apostrofo, `PROV. AUTON. TRENTO` abbreviato — e la colonna `nome_pnla` le dichiara, per chi interroga quel cruscotto per conto suo.
 
 ### Copertura dei dati di contatto
 
