@@ -208,7 +208,12 @@ def vicino(
     info = con.execute(
         "select descrizione, unita_analisi from indicatori where cod_indicatore = ?",
         [cod_indicatore]).fetchone()
-    if info and info[1] == "asl":
+    if info is None:
+        # senza questo si otterrebbe un elenco vuoto con uscita 0, che si legge
+        # come «nessuna struttura vicina» invece che «codice sbagliato»
+        err.print(f"[red]indicatore {cod_indicatore} inesistente[/red]")
+        raise typer.Exit(1)
+    if info[1] == "asl":
         err.print(f"[yellow]Attenzione: indicatore a unità ASL.[/yellow] [dim]{AVVISO_ASL}[/dim]")
     righe, colonne = q.strutture_vicine(con, cod_indicatore, lat, lon, entro, solo_pubbliche, limite)
     err.print(f"[dim]origine: {nome} ({cod}) — raggio {entro} km, distanza in linea d'aria[/dim]")
@@ -216,7 +221,7 @@ def vicino(
     if con_attese:
         righe, colonne = _aggiungi_attese(righe, colonne)
         essenziali += ["pnla_prestazioni", "pnla_prenotazioni"]
-    _emetti(righe, colonne, info[0] if info else "", essenziali)
+    _emetti(righe, colonne, info[0], essenziali)
 
 
 def _aggiungi_attese(righe: list[tuple], colonne: list[str], massimo: int = 12
@@ -408,6 +413,19 @@ def agent_context() -> None:
             "struttura <cod_agenas>  → contatti, CUP, liste di attesa",
         ],
         "opzioni_globali": {"-o": ["table", "json", "csv"]},
+        "codici_uscita": {
+            "0": "risposta valida, anche se vuota: nulla corrisponde a quanto chiesto",
+            "1": "non posso rispondere come chiesto: prestazione misurata solo a unità ASL, "
+                 "testo o comune ambigui, comune o indicatore o struttura inesistenti. "
+                 "Il motivo è sempre su stderr",
+            "2": "guasto: database non disponibile e non scaricabile, cruscotto PNLA irraggiungibile",
+        },
+        "uscita_uno_non_e_un_errore_vuoto": (
+            "un elenco vuoto con uscita 0 significa «nessuna struttura»; con uscita 1 significa "
+            "«la prestazione c'è, ma misurata in un modo che non dice dove andare»: sono due "
+            "conclusioni opposte. Stdout resta nel formato scelto anche con uscita 1, "
+            "quindi una pipeline con jq non si rompe"
+        ),
         "campi": {
             "cod_indicatore": "chiave dell'indicatore: da passare a -i (vicino) o a 'strutture'",
             "cod_agenas": "chiave del portale per la struttura: da passare a 'struttura'",

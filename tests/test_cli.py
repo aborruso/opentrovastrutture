@@ -97,6 +97,8 @@ def test_agent_context_descrive_i_campi():
     assert ctx["versione_schema"] == 2
     assert "valore" in ctx["campi"] and "valore_italia" in ctx["campi"]
     assert any("direzione_desiderata" in regola for regola in ctx["regole_lettura"])
+    # i tre codici di uscita sono un contratto: vanno dichiarati dove l'agente li cerca
+    assert set(ctx["codici_uscita"]) == {"0", "1", "2"}
 
 
 def test_dove_si_ferma_se_la_prestazione_e_misurata_per_asl():
@@ -120,7 +122,10 @@ def test_stdout_resta_json_valido_anche_con_avvisi():
 
 
 def test_indicatore_inesistente_esce_con_uno():
+    """Vale per entrambi i comandi che prendono un codice: un elenco vuoto con
+    uscita 0 si legge come «nessuna struttura», non come «codice sbagliato»."""
     assert esegui("strutture", "999999").exit_code == 1
+    assert esegui("vicino", "Bologna", "-i", "999999").exit_code == 1
 
 
 def test_comune_ambiguo_esce_con_uno():
