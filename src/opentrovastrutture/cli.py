@@ -270,8 +270,8 @@ def _aggiungi_attese(righe: list[tuple], colonne: list[str], massimo: int = 12
     Si interroga una struttura alla volta invece di scaricare l'intera regione:
     il servizio restituisce le righe a finestre, e su una regione grande una
     finestra qualsiasi ne lascia fuori la maggior parte, facendo sembrare
-    assente un dato che c'e'. Una query per struttura costa circa un secondo ed
-    e' completa.
+    assente un dato che c'è. Una query per struttura costa circa un secondo ed
+    è completa.
     """
     from .pnla import PnlaNonDisponibile, contesto, interroga
 
@@ -594,7 +594,7 @@ def attese(
     """[SPERIMENTALE] Tempi di attesa dalla Piattaforma Nazionale Liste di Attesa.
 
     A differenza degli altri comandi non usa il database locale: interroga il
-    cruscotto pubblico della PNLA, perche' AGENAS non pubblica quei dati in
+    cruscotto pubblico della PNLA, perché AGENAS non pubblica quei dati in
     alcun formato scaricabile. Riguarda la specialistica ambulatoriale, non le
     procedure ospedaliere del resto dello strumento.
     """
