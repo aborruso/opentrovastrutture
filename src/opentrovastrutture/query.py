@@ -227,17 +227,16 @@ def scegli_indicatore(con, testo: str):
 
 
 def esiti_per_struttura(con, parola_chiave: str, cod_volume: int):
-    """Gli altri indicatori della stessa prestazione, per struttura."""
+    """Gli altri indicatori della stessa prestazione, per struttura.
+
+    Una riga per (struttura, indicatore): il chiamante le raggruppa per
+    struttura, così l'output può essere strutturato invece che una stringa.
+    """
     return con.execute("""
-        select m.cod_agenas,
-               string_agg(
-                   i.descrizione || ': ' || m.valore ||
-                   coalesce(' (rif. ' || i.valore_riferimento || ')', ''),
-                   '; ' order by i.cod_indicatore
-               ) as esiti
+        select m.cod_agenas, i.descrizione, m.valore, i.valore_riferimento
         from misure m join indicatori i using (cod_indicatore)
         where i.parola_chiave = ? and i.cod_indicatore <> ?
           and i.unita_analisi = 'ospedale' and i.tipo <> 'info_agg'
           and m.valore is not null
-        group by 1
+        order by m.cod_agenas, i.cod_indicatore
     """, [parola_chiave, cod_volume]).fetchall()

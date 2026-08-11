@@ -72,7 +72,7 @@ def _emetti(righe: list[tuple], colonne: list[str], titolo: str = "",
     elif formato == Formato.csv:
         w = csv.writer(sys.stdout, lineterminator="\n")
         w.writerow(colonne)
-        w.writerows(righe)
+        w.writerows([_per_display(v) for v in r] for r in righe)
     else:
         if not righe:
             err.print("[yellow]nessun risultato[/yellow]")
@@ -81,9 +81,26 @@ def _emetti(righe: list[tuple], colonne: list[str], titolo: str = "",
         for c in colonne:
             t.add_column(c, overflow="fold")
         for r in righe:
-            t.add_row(*["" if v is None else str(v) for v in r])
+            t.add_row(*["" if v is None else str(v) for v in map(_per_display, r)])
         out.print(t)
         err.print(f"[dim]{len(righe)} righe[/dim]")
+
+
+def _per_display(valore):
+    """Rappresentazione testuale per table/CSV di un campo strutturato.
+
+    Il comando `dove` mette gli esiti in JSON come lista di oggetti; un
+    terminale e un CSV non la sanno mostrare, quindi qui si ricostruisce la
+    stringa leggibile. In JSON il valore arriva senza passare da qui.
+    Nessun'altra query restituisce liste: per tutto il resto è l'identità.
+    """
+    if not isinstance(valore, list):
+        return valore
+    return "; ".join(
+        f"{e['descrizione']}: {e['valore']}"
+        + (f" (rif. {e['riferimento']})" if e["riferimento"] is not None else "")
+        for e in valore
+    )
 
 
 def _con(db: Path | None = None):
@@ -128,13 +145,19 @@ def cerca(
     con = _con()
     filtro = None if unita == Unita.tutte else unita.value
     righe, colonne = q.cerca_indicatori(con, testo, unita=filtro, tipo=tipo, con_info_agg=tutti)
+    solo_altre_unita = False
     if not righe and unita == Unita.ospedale:
-        tutte, _ = q.cerca_indicatori(con, testo, unita=None, tipo=tipo)
+        tutte, _ = q.cerca_indicatori(con, testo, unita=None, tipo=tipo, con_info_agg=tutti)
         if tutte:
             err.print(f"[yellow]Nessun indicatore su ospedali, ma {len(tutte)} su altre unità.[/yellow]")
             err.print(f"[dim]{AVVISO_ASL}[/dim]")
+            solo_altre_unita = True
     _emetti(righe, colonne, f"Indicatori per «{testo}»",
             ["cod_indicatore", "descrizione", "tipo", "unita_analisi", "n_strutture"])
+    # un risultato vuoto con uscita 0 si legge come «nessuno la eroga»: qui
+    # invece la prestazione c'è, ma misurata in un modo che non dice dove andare
+    if solo_altre_unita:
+        raise typer.Exit(1)
 
 
 @app.command()
@@ -185,7 +208,12 @@ def vicino(
     info = con.execute(
         "select descrizione, unita_analisi from indicatori where cod_indicatore = ?",
         [cod_indicatore]).fetchone()
-    if info and info[1] == "asl":
+    if info is None:
+        # senza questo si otterrebbe un elenco vuoto con uscita 0, che si legge
+        # come «nessuna struttura vicina» invece che «codice sbagliato»
+        err.print(f"[red]indicatore {cod_indicatore} inesistente[/red]")
+        raise typer.Exit(1)
+    if info[1] == "asl":
         err.print(f"[yellow]Attenzione: indicatore a unità ASL.[/yellow] [dim]{AVVISO_ASL}[/dim]")
     righe, colonne = q.strutture_vicine(con, cod_indicatore, lat, lon, entro, solo_pubbliche, limite)
     err.print(f"[dim]origine: {nome} ({cod}) — raggio {entro} km, distanza in linea d'aria[/dim]")
@@ -193,7 +221,7 @@ def vicino(
     if con_attese:
         righe, colonne = _aggiungi_attese(righe, colonne)
         essenziali += ["pnla_prestazioni", "pnla_prenotazioni"]
-    _emetti(righe, colonne, info[0] if info else "", essenziali)
+    _emetti(righe, colonne, info[0], essenziali)
 
 
 def _aggiungi_attese(righe: list[tuple], colonne: list[str], massimo: int = 12
@@ -289,9 +317,15 @@ def dove(
     if entro is None and raggio != raggi[0]:
         err.print(f"[dim]raggio finale: {raggio} km[/dim]")
 
-    esiti = dict(q.esiti_per_struttura(con, parola, cod))
+    esiti: dict[int, list[dict]] = {}
+    for cod_ag, descrizione_esito, valore_esito, riferimento in q.esiti_per_struttura(con, parola, cod):
+        esiti.setdefault(cod_ag, []).append({
+            "descrizione": descrizione_esito,
+            "valore": valore_esito,
+            "riferimento": riferimento,
+        })
     i_ag = colonne.index("cod_agenas")
-    righe = [tuple(r) + (esiti.get(r[i_ag]),) for r in righe]
+    righe = [tuple(r) + (esiti.get(r[i_ag], []),) for r in righe]
     colonne = colonne + ["esiti"]
 
     _emetti(righe, colonne, descrizione,
@@ -365,7 +399,7 @@ def agent_context() -> None:
                 for t in ("strutture", "misure", "indicatori", "distretti", "territoriale", "comuni")}
     unita = dict(con.execute("select unita_analisi, count(*) from indicatori group by 1").fetchall())
     json.dump({
-        "versione_schema": 1,
+        "versione_schema": 2,
         "fonte": "API agenas/v1 di https://trovastrutture.agenas.it/",
         "anno_riferimento": "2024 (PNE edizione 2025)",
         "ambito": "procedure ospedaliere e assistenza territoriale; NON specialistica ambulatoriale",
@@ -379,6 +413,75 @@ def agent_context() -> None:
             "struttura <cod_agenas>  → contatti, CUP, liste di attesa",
         ],
         "opzioni_globali": {"-o": ["table", "json", "csv"]},
+        "codici_uscita": {
+            "0": "risposta valida, anche se vuota: nulla corrisponde a quanto chiesto",
+            "1": "non posso rispondere come chiesto: prestazione misurata solo a unità ASL, "
+                 "testo o comune ambigui, comune o indicatore o struttura inesistenti. "
+                 "Il motivo è sempre su stderr",
+            "2": "guasto: database non disponibile e non scaricabile, cruscotto PNLA irraggiungibile",
+        },
+        "uscita_uno_non_e_un_errore_vuoto": (
+            "un elenco vuoto con uscita 0 significa «nessuna struttura»; con uscita 1 significa "
+            "«la prestazione c'è, ma misurata in un modo che non dice dove andare»: sono due "
+            "conclusioni opposte. Stdout resta nel formato scelto anche con uscita 1, "
+            "quindi una pipeline con jq non si rompe"
+        ),
+        "campi": {
+            "cod_indicatore": "chiave dell'indicatore: da passare a -i (vicino) o a 'strutture'",
+            "cod_agenas": "chiave del portale per la struttura: da passare a 'struttura'",
+            "cod_istituto": "codice ministeriale della struttura; unico aggancio alla PNLA (--struttura)",
+            "nome": "nome della struttura",
+            "descrizione": "nome della prestazione o dell'indicatore",
+            "tipo": "in 'cerca' e 'struttura --prestazioni' è il tipo di indicatore: "
+                    "volume (interventi/anno), tasso (esito), tempo_medio, info_agg "
+                    "(non misura nulla). In 'strutture' è invece il tipo di struttura",
+            "unita_analisi": "ospedale = misura della struttura che opera; "
+                             "asl = ospedalizzazione dei residenti dell'ASL (non dice dove ci si opera)",
+            "anno": "anno di riferimento dei dati (2024)",
+            "valore": "misura della struttura per l'indicatore: volume = interventi/anno; tasso = valore dell'esito",
+            "valore_italia": "riferimento nazionale della stessa misura, per il confronto",
+            "valore_riferimento": "valore di riferimento dell'indicatore",
+            "direzione_desiderata": "sotto/sopra: se meglio stare sotto o sopra il riferimento. "
+                                    "Vedi regole_lettura: inaffidabile, va verificato col senso dell'indicatore",
+            "fonte": "fonte del dato",
+            "parola_chiave": "parole che hanno fatto corrispondere la ricerca",
+            "n_strutture": "quante strutture erogano la prestazione",
+            "km": "distanza in linea d'aria dal comune indicato",
+            "esiti": "lista degli esiti della struttura a confronto col riferimento "
+                 "nazionale: [{descrizione, valore, riferimento}]. Può contenere più "
+                 "voci con la stessa descrizione, una per stabilimento: non vanno mediate",
+            "is_pubblico": "true = struttura pubblica; false = privata accreditata (eroga in regime SSN)",
+            "indirizzo": "indirizzo della struttura",
+            "regione": "regione della struttura",
+            "provincia": "provincia della struttura",
+            "comune": "comune della struttura",
+            "telefono_prenotazioni": "telefono per prenotare",
+            "link_cup": "CUP regionale",
+            "pec": "posta elettronica certificata",
+            "link_liste_attesa": "pagina regionale di monitoraggio dei tempi",
+            "pnla_prestazioni": "prestazioni della struttura nella PNLA (specialistica ambulatoriale); "
+                            "vuoto quasi sempre",
+            "pnla_prenotazioni": "prenotazioni della struttura in lista d'attesa PNLA",
+            "classe_tempo": "classe di giorni di attesa: 0, 1-3, 4-5, ...",
+            "prestazione": "in 'attese', la prestazione ambulatoriale prenotata",
+            "prenotazioni": "prenotazioni in quella classe di giorni",
+            "struttura": "in 'attese' è il codice struttura nella PNLA (spesso codice "
+                         "locale, non univoco fra regioni); in 'territoriale' è invece "
+                         "il nome della struttura",
+            "popolazione": "popolazione del distretto",
+        },
+        "regole_lettura": [
+            "valore è la misura della struttura; valore_italia è il riferimento nazionale, quando esiste",
+            "unita_analisi=asl misura l'ospedalizzazione dei residenti dell'ASL, "
+            "non dove ci si opera: mai usarlo per consigliare una struttura",
+            "direzione_desiderata è inaffidabile: mortalità/riammissioni/revisioni/complicanze "
+            "-> più basso meglio; percentuali di interventi tempestivi/appropriati e volumi -> più alto meglio",
+            "i dati sono PNE edizione 2025, anno 2024, una sola misura per struttura: non c'è serie storica",
+            "attese (PNLA) riguarda la specialistica ambulatoriale, non le procedure ospedaliere: "
+            "le colonne restano vuote quasi sempre, ed è corretto",
+            "classe_tempo non va sommata a una soglia unica: il Piano nazionale "
+            "fissa tempi diversi per priorità (10/30/120 giorni)",
+        ],
     }, sys.stdout, ensure_ascii=False, indent=1)
     sys.stdout.write("\n")
 
