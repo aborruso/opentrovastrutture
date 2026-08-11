@@ -213,7 +213,7 @@ def copertura(con, regione=None):
     territorio nazionale: è advocacy data-driven.
     """
     gruppo = "provincia" if regione else "regione"
-    filtri = ["regione is not null"]
+    filtri = [f"{gruppo} is not null"]
     params: list = []
     if regione:
         filtri.append("lower(regione) like ?")
@@ -227,7 +227,8 @@ def copertura(con, regione=None):
                      and link_cup != '' as int)) * 100, 0) as int)             as pct_cup,
                cast(round(avg(cast(link_liste_attesa is not null
                      and link_liste_attesa != '' as int)) * 100, 0) as int)     as pct_attese,
-               cast(round(avg(cast(lat is not null as int)) * 100, 0) as int)   as pct_coordinate,
+               cast(round(avg(cast(lat is not null
+                     and lon is not null as int)) * 100, 0) as int)             as pct_coordinate,
                cast(round(avg(cast(pec is not null
                      and pec != '' as int)) * 100, 0) as int)                   as pct_pec
         from strutture
