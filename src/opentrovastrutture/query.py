@@ -234,7 +234,7 @@ def copertura(con, regione=None):
         from strutture
         where {' and '.join(filtri)}
         group by {gruppo}
-        order by strutture desc
+        order by strutture desc, territorio
     """
     return con.execute(sql, params).fetchall(), _colonne(con)
 

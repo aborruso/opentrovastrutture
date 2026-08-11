@@ -94,7 +94,7 @@ def test_agent_context_descrive_i_campi():
     r = esegui("-o", "json", "agent-context")
     assert r.exit_code == 0
     ctx = json.loads(r.stdout)
-    assert ctx["versione_schema"] == 4
+    assert ctx["versione_schema"] == 5
     assert "valore" in ctx["campi"] and "valore_italia" in ctx["campi"]
     assert "pct_telefono" in ctx["campi"] and "territorio" in ctx["campi"]
     assert "link_prenotazioni" in ctx["campi"]
@@ -207,3 +207,34 @@ def test_vicino_espone_il_link_di_prenotazione_diretto():
     righe = json.loads(r.stdout)
     assert righe
     assert {"link_cup", "link_prenotazioni"} <= set(righe[0])
+
+
+def test_regioni_elenca_i_nomi_standard():
+    """L'elenco di riferimento per chi non sa come si scrive una regione."""
+    r = esegui("-o", "json", "regioni")
+    assert r.exit_code == 0
+    righe = json.loads(r.stdout)
+    assert len(righe) == 21
+    assert {"regione", "nome_pnla", "n_strutture"} <= set(righe[0])
+    emilia = next(x for x in righe if x["regione"] == "EMILIA-ROMAGNA")
+    assert emilia["nome_pnla"] == "EMILIA ROMAGNA"
+
+
+def test_regione_scritta_in_altro_modo_filtra_lo_stesso():
+    """Prima, una grafia diversa restituiva zero righe senza dire perché."""
+    canonica = esegui("-o", "json", "copertura", "--regione", "EMILIA-ROMAGNA")
+    variante = esegui("-o", "json", "copertura", "--regione", "emilia romagna")
+    assert canonica.exit_code == variante.exit_code == 0
+    assert json.loads(canonica.stdout) == json.loads(variante.stdout)
+
+
+def test_regione_ambigua_esce_con_uno():
+    """Due province autonome: sceglierne una a caso darebbe dati sbagliati."""
+    r = esegui("copertura", "--regione", "provincia autonoma")
+    assert r.exit_code == 1
+    assert "BOLZANO" in r.output and "TRENTO" in r.output
+
+
+def test_regione_inesistente_esce_con_uno():
+    r = esegui("copertura", "--regione", "marte")
+    assert r.exit_code == 1
