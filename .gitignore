@@ -17,6 +17,7 @@ tmp/
 
 # corrispondenza e strategia legale: restano locali, non vanno in un repo pubblico
 docs/pec-*.txt
+docs/email*
 docs/segnalazione-agenas.md
 tasks/
 

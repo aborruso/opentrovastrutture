@@ -94,8 +94,10 @@ def test_agent_context_descrive_i_campi():
     r = esegui("-o", "json", "agent-context")
     assert r.exit_code == 0
     ctx = json.loads(r.stdout)
-    assert ctx["versione_schema"] == 2
+    assert ctx["versione_schema"] == 4
     assert "valore" in ctx["campi"] and "valore_italia" in ctx["campi"]
+    assert "pct_telefono" in ctx["campi"] and "territorio" in ctx["campi"]
+    assert "link_prenotazioni" in ctx["campi"]
     assert any("direzione_desiderata" in regola for regola in ctx["regole_lettura"])
     # i tre codici di uscita sono un contratto: vanno dichiarati dove l'agente li cerca
     assert set(ctx["codici_uscita"]) == {"0", "1", "2"}
@@ -155,3 +157,53 @@ def test_dati_non_scaricabili_escono_con_due(monkeypatch, tmp_path):
 
 def test_struttura_inesistente_esce_con_uno():
     assert esegui("struttura", "999999").exit_code == 1
+
+
+def test_copertura_restituisce_le_colonne_attese():
+    """copertura misura quanto varia la pubblicazione dei dati di contatto:
+    un agente deve poter leggere le percentuali senza ambiguità."""
+    r = esegui("-o", "json", "copertura")
+    assert r.exit_code == 0
+    righe = json.loads(r.stdout)
+    assert len(righe) > 0
+    assert {"territorio", "strutture", "pct_telefono", "pct_cup",
+            "pct_attese", "pct_coordinate", "pct_pec"} <= set(righe[0])
+
+
+def test_copertura_percentuali_nel_range():
+    r = esegui("-o", "json", "copertura")
+    righe = json.loads(r.stdout)
+    for riga in righe:
+        for campo in ("pct_telefono", "pct_cup", "pct_attese",
+                      "pct_coordinate", "pct_pec"):
+            assert 0 <= riga[campo] <= 100, f"{campo}={riga[campo]} fuori range"
+
+
+def test_copertura_region_passa_a_provincia():
+    """Senza --regione raggruppa per regione; con --regione per provincia."""
+    r = esegui("-o", "json", "copertura", "--regione", "sicilia")
+    assert r.exit_code == 0
+    righe = json.loads(r.stdout)
+    assert len(righe) > 0
+    province = {riga["territorio"] for riga in righe}
+    assert "PALERMO" in province
+
+
+def test_dove_avvisa_che_il_calendario_puo_essere_bloccato():
+    """Trovare la struttura non basta: la disponibilità si verifica dal CUP o
+    al telefono. L'avviso va su stderr, senza inquinare stdout (JSON valido)."""
+    r = esegui("-o", "json", "dove", "protesi anca", "--da", "Bologna", "--limit", "2")
+    assert r.exit_code == 0
+    json.loads(r.stdout)  # solleva se stdout è inquinato
+    assert "non se oggi c'è posto" in r.stderr
+    assert "CUP" in r.stderr
+
+
+def test_vicino_espone_il_link_di_prenotazione_diretto():
+    """vicino deve restituire link_prenotazioni (diretto della struttura),
+    non solo link_cup (portale regionale): in ~600 casi puntano a pagine diverse."""
+    r = esegui("-o", "json", "vicino", "Bologna", "-i", "124", "--entro", "50", "--limit", "5")
+    assert r.exit_code == 0
+    righe = json.loads(r.stdout)
+    assert righe
+    assert {"link_cup", "link_prenotazioni"} <= set(righe[0])
