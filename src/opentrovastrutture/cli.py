@@ -72,7 +72,7 @@ def _emetti(righe: list[tuple], colonne: list[str], titolo: str = "",
     elif formato == Formato.csv:
         w = csv.writer(sys.stdout, lineterminator="\n")
         w.writerow(colonne)
-        w.writerows([[_per_display(v) for v in r] for r in righe])
+        w.writerows([_per_display(v) for v in r] for r in righe)
     else:
         if not righe:
             err.print("[yellow]nessun risultato[/yellow]")
