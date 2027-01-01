@@ -20,7 +20,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: aggiorna-dati
+  group: aggiorna-dati-agenas   # nome cambiato il 2027-01-01: il precedente era tenuto da un lancio bloccato
   cancel-in-progress: false
 
 jobs:
