@@ -38,10 +38,13 @@ jobs:
         run: uv sync
 
       - name: L'impronta della fonte del controllo precedente
-        uses: actions/cache/restore@v4
-        with:
-          path: data/impronta-fonte.json
-          key: impronta-fonte
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # sta nell'ultima release e non nella cache di Actions, che scade dopo
+          # 7 giorni senza accessi: con un controllo al mese non c'era mai
+          gh release download --pattern impronta-fonte.json --dir data \
+            || echo "::notice::nessuna impronta nell'ultima release: si estrae"
 
       - name: La fonte è cambiata?
         id: controllo
@@ -57,13 +60,6 @@ jobs:
           else
             echo "::error::controlla-fonte è uscito con $esito"; exit 1
           fi
-
-      - name: Salva l'impronta per il prossimo controllo
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: data/impronta-fonte.json
-          key: impronta-fonte
 
       - name: Estrai dall'API di AGENAS
         if: steps.controllo.outputs.estrai == 'si'
@@ -125,6 +121,16 @@ jobs:
 
           Dati di AGENAS, riusabili ai sensi dell'art. 52 c. 2 del CAD." \
             data/pubblicati/*.parquet data/pubblicati/MANIFESTO.json
+
+      # Solo qui, a estrazione riuscita: salvata prima, dopo un fallimento il
+      # controllo successivo direbbe «nulla è cambiato» e i dati nuovi non uscirebbero.
+      - name: Salva l'impronta per il prossimo controllo
+        if: steps.controllo.outputs.estrai == 'si'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          gh release upload "$tag" --clobber data/impronta-fonte.json
 
       - name: Riepilogo
         if: always()

@@ -15,7 +15,7 @@ Non tutti gli indicatori misurano la stessa cosa:
 
 La distinzione non è dichiarata dal portale e non è deducibile dal tipo di indicatore. Questo strumento la calcola e la espone nel campo `unita_analisi`, e per default esclude dalle ricerche gli indicatori a unità ASL.
 
-I dati sono **PNE edizione 2025, anno di riferimento 2024**, e coprono **procedure ospedaliere**, non la specialistica ambulatoriale. Non contengono la disponibilità reale di prenotazione: per quella serve il CUP regionale.
+I dati sono **PNE edizione 2026, anno di riferimento 2025**, e coprono **procedure ospedaliere**, non la specialistica ambulatoriale. Non contengono la disponibilità reale di prenotazione: per quella serve il CUP regionale.
 
 ## Come stanno le cose
 
@@ -70,7 +70,7 @@ erDiagram
         int cod_agenas FK
         double valore
         double valore_italia
-        string anno "2024"
+        string anno "2025"
     }
     STRUTTURE {
         int cod_agenas PK "chiave del portale"

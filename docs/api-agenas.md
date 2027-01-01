@@ -41,11 +41,11 @@ curl -s '…/api-list-indicatori?term=anca%20protesi&lang=ita' | jq '.[0]'
   "cod_indicatore": "124",
   "des_indicatore": "Protesi di anca",
   "des_tipo_indicatore": "volume",
-  "anno": "2024",
-  "fonte": "PNE (edizione 2025)",
-  "indicazione_tasso": "sotto",
+  "anno": "2025",
+  "fonte": "PNE (edizione 2026)",
+  "indicazione_tasso": null,
   "parola_chiave": "anca protesi",
-  "valore_riferimento": "0.14"
+  "valore_riferimento": null
 }
 ```
 
@@ -79,7 +79,7 @@ Senza `term` restituisce in chiaro l'errore del database:
  SQLSTATE[22P02]: Invalid text representation: 7 ERROR: invalid input syntax for type numeric"
 ```
 
-**Una sola riga per struttura, sempre `anno = 2024` e `flg_anno_corrente = 1`**: l'API non espone serie storiche.
+**Una sola riga per struttura, sempre dell'ultimo anno disponibile (2025 da gennaio 2027) e `flg_anno_corrente = 1`**: l'API non espone serie storiche.
 
 ### `/api-data-struttura`
 
@@ -133,7 +133,7 @@ macroarea (pid) → parola chiave (term) → api-list-indicatori → cod_indicat
 
 ## Trappole
 
-**1. L'unità di analisi cambia da indicatore a indicatore e non è dichiarata.** Alcuni indicatori sono calcolati sugli **ospedali** che erogano la prestazione, altri sulle **ASL di residenza** dei pazienti. Non è deducibile da `des_tipo_indicatore`: l'indicatore 138 è di tipo `volume` ma le sue 119 entità sono ASL, mentre l'indicatore 124 (`volume`) ha 695 ospedali. L'unico modo per saperlo è risolvere i `cod_agenas` sull'anagrafica e guardare il campo `tipo`. Confondere le due cose porta a suggerire un'ASL come luogo dove farsi operare.
+**1. L'unità di analisi cambia da indicatore a indicatore e non è dichiarata.** Alcuni indicatori sono calcolati sugli **ospedali** che erogano la prestazione, altri sulle **ASL di residenza** dei pazienti. Non è deducibile da `des_tipo_indicatore`: l'indicatore 160 è di tipo `volume` ma le sue 119 entità sono ASL, mentre l'indicatore 124 (`volume`) è su ospedali. Può anche cambiare da un'edizione all'altra: gli indicatori 138, 139, 140 e 141 (appendicectomie e tonsillectomie pediatriche) erano su ASL nel PNE 2025 e sono su ospedali nel PNE 2026. L'unico modo per saperlo è risolvere i `cod_agenas` sull'anagrafica e guardare il campo `tipo`. Confondere le due cose porta a suggerire un'ASL come luogo dove farsi operare.
 
 **2. `cod_agenas` non è la chiave della struttura.** La chiave è `cod_istituto` (codice ministeriale). Negli indicatori `cod_istituto` ha due cifre in più, che identificano lo stabilimento (`01090601` = istituto `010906`, stabilimento `01`). Quattro `cod_agenas` restituiscono due anagrafiche distinte.
 

@@ -21,7 +21,7 @@ Se la CLI non è installata: `uv tool install git+https://github.com/aborruso/op
 - `ospedale` — la misura è riferita alla struttura che esegue la prestazione. Serve a scegliere dove andare.
 - `asl` — la misura è riferita all'azienda sanitaria **di residenza dei pazienti**, e descrive quanto si ricoverano i residenti di quel territorio. **Non dice nulla su dove ci si opera.**
 
-Un indicatore `asl` non va mai usato per consigliare una struttura. L'appendicectomia, per esempio, in questi dati è misurata per ASL: suggerire l'ATS di Milano come luogo dove operarsi di appendicite sarebbe un errore grave.
+Un indicatore `asl` non va mai usato per consigliare una struttura. Il trapianto di fegato, per esempio, in questi dati è misurato per ASL: suggerire l'ATS di Milano come luogo dove farsi trapiantare sarebbe un errore grave. L'unità può cambiare da un'edizione all'altra: fa fede il campo, non la memoria.
 
 La CLI protegge da questo errore — esclude per default gli indicatori `asl` e avvisa su stderr — ma se un comando restituisce righe con `unita_analisi = asl`, vanno presentate per quello che sono: dati di ospedalizzazione territoriale, non una lista di ospedali.
 
@@ -105,7 +105,7 @@ Vanno dichiarati esplicitamente, ogni volta che sono pertinenti:
 
 - **la disponibilità di posti e la prima data utile**: si sanno solo dal CUP o dalla struttura;
 - **la specialistica ambulatoriale** (risonanze, visite, ecografie): qui ci sono procedure ospedaliere, non esami. Per quelle serve il CUP regionale;
-- **l'anno**: i dati sono PNE edizione 2025, **anno di riferimento 2024**. Non c'è serie storica: una sola misura per struttura;
+- **l'anno**: edizione del PNE e anno di riferimento sono in `anno_riferimento` di `agent-context`. Non c'è serie storica: una sola misura per struttura;
 - **le strutture non censite**: chi non compare non è detto che non esegua la procedura, può non essere nel monitoraggio.
 
 ## Come rispondere

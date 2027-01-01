@@ -38,18 +38,18 @@ def test_cerca_restituisce_le_colonne_attese():
 
 
 def test_cerca_solo_asl_esce_con_uno():
-    """L'appendicectomia è misurata per ASL: va segnalato come errore, non
+    """Il trapianto di fegato è misurato per ASL: va segnalato come errore, non
     come assenza di dati — un agente che vede `[]` con exit 0 concluderebbe
-    che nessun ospedale la eroga. Stdout resta JSON valido: l'uscita diversa
+    che nessun ospedale lo esegue. Stdout resta JSON valido: l'uscita diversa
     da zero non deve rompere una pipeline con jq."""
-    r = esegui("-o", "json", "cerca", "appendicectomia")
+    r = esegui("-o", "json", "cerca", "trapianto di fegato")
     assert r.exit_code == 1
     assert json.loads(r.stdout) == []
     assert "ASL" in r.output
 
 
 def test_cerca_mostra_gli_asl_se_richiesti_esplicitamente():
-    r = esegui("-o", "json", "cerca", "appendicectomia", "--unita", "asl")
+    r = esegui("-o", "json", "cerca", "trapianto di fegato", "--unita", "asl")
     assert r.exit_code == 0
     righe = json.loads(r.stdout)
     assert righe
@@ -95,6 +95,7 @@ def test_agent_context_descrive_i_campi():
     assert r.exit_code == 0
     ctx = json.loads(r.stdout)
     assert ctx["versione_schema"] == 5
+    assert "PNE (edizione" in ctx["anno_riferimento"]
     assert "valore" in ctx["campi"] and "valore_italia" in ctx["campi"]
     assert "pct_telefono" in ctx["campi"] and "territorio" in ctx["campi"]
     assert "link_prenotazioni" in ctx["campi"]
@@ -105,7 +106,7 @@ def test_agent_context_descrive_i_campi():
 
 def test_dove_si_ferma_se_la_prestazione_e_misurata_per_asl():
     """Il caso che protegge dall'errore peggiore: mandare qualcuno in una ASL."""
-    r = esegui("dove", "appendicectomia", "--da", "Bologna")
+    r = esegui("dove", "trapianto di fegato", "--da", "Bologna")
     assert r.exit_code == 1
     assert "ASL" in r.output
 
