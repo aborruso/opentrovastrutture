@@ -11,7 +11,7 @@ import sys
 from enum import StrEnum
 from importlib.metadata import version
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, get_args, get_type_hints
 
 import typer
 from rich.console import Console
@@ -606,15 +606,23 @@ CODICI_USCITA = {
 
 
 def _parametri(comando) -> list[dict]:
-    """Argomenti e opzioni come dati, letti dalla stessa definizione che genera l'help."""
+    """Argomenti e opzioni come dati, letti dalla stessa definizione che genera l'help.
+
+    I tipi vengono dalle annotazioni Python: l'attributo di Typer che li
+    conteneva è sparito fra la 0.27 e la 0.35.
+    """
+    annotazioni = get_type_hints(inspect.unwrap(comando.callback))
     fuori = []
     for p in comando.params:
         if p.name == "help":
             continue
+        tipo = annotazioni[p.name]
+        tipo = next((t for t in get_args(tipo) if t is not type(None)), tipo)  # «X | None» → X
+        scelte = [str(v) for v in tipo] if issubclass(tipo, StrEnum) else None
         voce = {
             "nome": p.name if p.param_type_name == "argument" else p.opts[0],
             "genere": "argomento" if p.param_type_name == "argument" else "opzione",
-            "tipo": p.type.name,
+            "tipo": "choice" if scelte else tipo.__name__.lower(),
             "obbligatorio": p.required,
             "descrizione": p.help,
         }
@@ -622,8 +630,8 @@ def _parametri(comando) -> list[dict]:
             voce["alias"] = p.opts[1:]
         if p.default is not None:
             voce["default"] = p.default if isinstance(p.default, bool | int | float) else str(p.default)
-        if valori := getattr(p.type, "choices", None):
-            voce["valori"] = [str(v) for v in valori]
+        if scelte:
+            voce["valori"] = scelte
         fuori.append(voce)
     return fuori
 

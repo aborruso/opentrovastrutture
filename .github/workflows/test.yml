@@ -21,13 +21,14 @@ jobs:
           enable-cache: true
 
       - name: Installa
-        run: uv sync
+        # le ultime versioni, non quelle di uv.lock: sono quelle che riceve chi installa
+        run: uv sync --upgrade
 
       - name: Lint
-        run: uv run ruff check src/ tests/
+        run: uv run --no-sync ruff check src/ tests/
 
       - name: Prepara i dati
-        run: uv run opentrovastrutture sync
+        run: uv run --no-sync opentrovastrutture sync
 
       - name: Test
-        run: uv run pytest -q
+        run: uv run --no-sync pytest -q
