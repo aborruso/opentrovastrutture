@@ -2,6 +2,7 @@
 
 ## 2027-01-01
 
+- **0.2.1: `agent-context` si rompeva con Typer 0.35**, cioè per chiunque installasse la 0.2.0: i test usavano la 0.27.1 di `uv.lock`. I tipi delle opzioni ora vengono dalle annotazioni Python, `uv.lock` è aggiornato e la CI usa sempre le ultime versioni.
 - **CLI orchestrabile da un agente (0.2.0).** Help principale con primo percorso, codici di uscita e uso della rete; esempi e limiti nell'help dei comandi; `--version`. `agent-context` descrive anche comandi, opzioni ed effetti, letti dalla definizione dei comandi, accetta un comando solo o `--indice`, e funziona senza dati e senza rete (`versione_schema` 6: `altri_comandi` sostituito da `comandi`, `opzioni_globali` ora è una lista).
 - **`sync` non aggiornava i dati**: saltava i file già scaricati e creava il database nella cartella corrente. Ora riscarica sempre e aggiorna il database che gli altri comandi usano.
 - **Il workflow mensile si spegneva da solo** dopo 60 giorni senza attività nel repo (regola di GitHub). Ora si riattiva via API a ogni esecuzione, in un job con il solo permesso `actions: write`.
