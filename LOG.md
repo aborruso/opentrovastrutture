@@ -2,6 +2,8 @@
 
 ## 2027-01-01
 
+- **0.2.2: `esporta` non scriveva più i GeoJSON con DuckDB 2**, che vuole dichiarato l'ordine delle coordinate. Ora è dichiarato, DuckDB minimo è 2.0 e un test copre il comando, che prima non ne aveva.
+- **Pubblicati i dati PNE 2026 (anno 2025)**, release `dati-2027-01-01`: 1.201 strutture, 88.190 misure, 411 indicatori. Estratti in locale perché i lanci manuali del workflow restavano in coda su GitHub, per un motivo non trovato.
 - **0.2.1: `agent-context` si rompeva con Typer 0.35**, cioè per chiunque installasse la 0.2.0: i test usavano la 0.27.1 di `uv.lock`. I tipi delle opzioni ora vengono dalle annotazioni Python, `uv.lock` è aggiornato e la CI usa sempre le ultime versioni.
 - **CLI orchestrabile da un agente (0.2.0).** Help principale con primo percorso, codici di uscita e uso della rete; esempi e limiti nell'help dei comandi; `--version`. `agent-context` descrive anche comandi, opzioni ed effetti, letti dalla definizione dei comandi, accetta un comando solo o `--indice`, e funziona senza dati e senza rete (`versione_schema` 6: `altri_comandi` sostituito da `comandi`, `opzioni_globali` ora è una lista).
 - **`sync` non aggiornava i dati**: saltava i file già scaricati e creava il database nella cartella corrente. Ora riscarica sempre e aggiorna il database che gli altri comandi usano.

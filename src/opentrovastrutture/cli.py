@@ -850,7 +850,8 @@ def esporta(
         for formato, opzioni in (("csv", "(format csv, header true)"), ("parquet", "(format parquet)")):
             con.execute(f"copy {t} to '{cartella / f'{t}.{formato}'}' {opzioni}")
         err.print(f"  {t}")
-    con.execute("install spatial; load spatial;")
+    # coordinate sempre (lon, lat): da DuckDB 2.0 va dichiarato per esportare con un SRS
+    con.execute("install spatial; load spatial; set geometry_always_xy = true;")
     for tabella, nome in (("strutture", "strutture"), ("territoriale", "territoriale"),
                           ("distretti", "distretti")):
         con.execute(f"""

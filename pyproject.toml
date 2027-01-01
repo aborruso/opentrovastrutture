@@ -1,6 +1,6 @@
 [project]
 name = "opentrovastrutture"
-version = "0.2.1"
+version = "0.2.2"
 description = "CLI per i dati di Trova Strutture (AGENAS): prestazione, struttura, sede, volumi ed esiti del SSN"
 readme = "README.md"
 authors = [{ name = "Andrea Borruso", email = "aborruso@gmail.com" }]
@@ -17,7 +17,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Information Analysis",
 ]
 dependencies = [
-    "duckdb>=1.1",
+    "duckdb>=2.0",
     "httpx>=0.28",
     "typer>=0.15",
     "rich>=13.9",

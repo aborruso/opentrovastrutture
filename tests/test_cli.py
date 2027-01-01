@@ -239,3 +239,16 @@ def test_regione_ambigua_esce_con_uno():
 def test_regione_inesistente_esce_con_uno():
     r = esegui("copertura", "--regione", "marte")
     assert r.exit_code == 1
+
+
+def test_esporta_scrive_tutto_con_le_coordinate_giuste(tmp_path):
+    """Il GeoJSON vuole (longitudine, latitudine): invertite, l'Italia finisce in Africa."""
+    r = esegui("esporta", "--in", str(tmp_path))
+    assert r.exit_code == 0, r.output
+    for nome in ("strutture", "territoriale", "distretti"):
+        assert (tmp_path / f"{nome}.parquet").exists() and (tmp_path / f"{nome}.csv").exists()
+        punti = json.loads((tmp_path / f"{nome}.geojson").read_text())["features"]
+        assert punti
+        lon, lat = punti[0]["geometry"]["coordinates"]
+        assert 6 <= lon <= 19 and 35 <= lat <= 48
+    assert (tmp_path / "README.md").exists()
