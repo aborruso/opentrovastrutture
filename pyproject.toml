@@ -1,6 +1,6 @@
 [project]
 name = "opentrovastrutture"
-version = "0.1.0"
+version = "0.2.0"
 description = "CLI per i dati di Trova Strutture (AGENAS): prestazione, struttura, sede, volumi ed esiti del SSN"
 readme = "README.md"
 authors = [{ name = "Andrea Borruso", email = "aborruso@gmail.com" }]
