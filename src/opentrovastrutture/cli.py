@@ -468,6 +468,14 @@ def regioni() -> None:
     _emetti(righe, ["regione", "nome_pnla", "n_strutture"], "Regioni riconosciute")
 
 
+def _edizione(con) -> tuple[str, str]:
+    """Anno di riferimento e fonte PNE prevalenti, letti dai dati: il PNE esce ogni anno."""
+    return con.execute("""
+        select anno, fonte from indicatori where fonte like 'PNE%'
+        group by 1, 2 order by count(*) desc, anno desc limit 1
+    """).fetchone()
+
+
 @app.command("agent-context")
 def agent_context() -> None:
     """Schema della CLI e semantica dei dati, per l'auto-orientamento di un agente."""
@@ -475,10 +483,11 @@ def agent_context() -> None:
     conteggi = {t: con.execute(f"select count(*) from {t}").fetchone()[0]
                 for t in ("strutture", "misure", "indicatori", "distretti", "territoriale", "comuni")}
     unita = dict(con.execute("select unita_analisi, count(*) from indicatori group by 1").fetchall())
+    anno, fonte_pne = _edizione(con)
     json.dump({
         "versione_schema": 5,
         "fonte": "API agenas/v1 di https://trovastrutture.agenas.it/",
-        "anno_riferimento": "2024 (PNE edizione 2025)",
+        "anno_riferimento": f"{anno}, {fonte_pne}",
         "ambito": "procedure ospedaliere e assistenza territoriale; NON specialistica ambulatoriale",
         "non_contiene": ["disponibilità di prenotazione", "tempi di attesa (solo link ai portali regionali)"],
         "conteggi": conteggi,
@@ -522,7 +531,7 @@ def agent_context() -> None:
                     "(non misura nulla). In 'strutture' è invece il tipo di struttura",
             "unita_analisi": "ospedale = misura della struttura che opera; "
                              "asl = ospedalizzazione dei residenti dell'ASL (non dice dove ci si opera)",
-            "anno": "anno di riferimento dei dati (2024)",
+            "anno": f"anno di riferimento dei dati ({anno})",
             "valore": "misura della struttura per l'indicatore: volume = interventi/anno; tasso = valore dell'esito",
             "valore_italia": "riferimento nazionale della stessa misura, per il confronto",
             "valore_riferimento": "valore di riferimento dell'indicatore",
@@ -571,7 +580,7 @@ def agent_context() -> None:
             "non dove ci si opera: mai usarlo per consigliare una struttura",
             "direzione_desiderata è inaffidabile: mortalità/riammissioni/revisioni/complicanze "
             "-> più basso meglio; percentuali di interventi tempestivi/appropriati e volumi -> più alto meglio",
-            "i dati sono PNE edizione 2025, anno 2024, una sola misura per struttura: non c'è serie storica",
+            f"i dati sono {fonte_pne}, anno {anno}, una sola misura per struttura: non c'è serie storica",
             "attese (PNLA) riguarda la specialistica ambulatoriale, non le procedure ospedaliere: "
             "le colonne restano vuote quasi sempre, ed è corretto",
             "--regione accetta forme abbreviate e refusi: è risolto sul vocabolario "
@@ -655,12 +664,13 @@ def _scrivi_manifesto(con, cartella: Path, tabelle: list[str]) -> None:
     unita = con.execute(
         "select unita_analisi, count(*) from indicatori group by 1 order by 2 desc").fetchall()
     righe_unita = "\n".join(f"| {u} | {n} |" for u, n in unita)
+    anno, fonte_pne = _edizione(con)
     (cartella / "README.md").write_text(f"""# Trova Strutture — dati estratti
 
 Estrazione del {date.today().isoformat()} dall'API `agenas/v1` di <https://trovastrutture.agenas.it/>
 (AGENAS, Portale della Trasparenza), documentata in [`docs/api-agenas.md`](../../docs/api-agenas.md).
 
-**Anno di riferimento: 2024** (PNE edizione 2025). L'API non espone serie storiche:
+**Anno di riferimento: {anno}**, fonte {fonte_pne}. L'API non espone serie storiche:
 per ogni struttura e indicatore esiste una sola misura, quella dell'anno corrente.
 
 ## Contenuto

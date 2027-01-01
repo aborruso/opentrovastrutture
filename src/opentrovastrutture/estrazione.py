@@ -89,6 +89,13 @@ def estrai(RAW: Path):
     terms = parole_chiave(aree, RAW)
     (RAW / "terms.json").write_text(json.dumps(terms, ensure_ascii=False, indent=1))
     log(f"      {len(terms)} parole chiave")
+    if not terms:
+        # le pagine rispondono ma senza i link alla mappa (successo il 2026-12-01):
+        # senza parole chiave non c'è catalogo, e proseguire fallisce più avanti
+        # con un errore che non dice il perché
+        raise RuntimeError(
+            "nessuna parola chiave nelle pagine delle macroaree: il portale non risponde "
+            f"come previsto. Prima di riprovare, cancellare {RAW / 'pagine_macroaree'}")
 
     log("[3/6] catalogo indicatori")
     ind, kmap = {}, {}

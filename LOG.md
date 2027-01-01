@@ -1,5 +1,12 @@
 # LOG
 
+## 2027-01-01
+
+- **Aggiornamento dati fallito: la fonte è passata al PNE edizione 2026 (dati 2025).** Gli indicatori 138-141 (appendicectomie e tonsillectomie pediatriche) ora sono su ospedali e non su ASL; 56 e 137 sono senza dati. Il calcolo di `unita_analisi` era giusto, il test fissava il 138 su ASL: esempio sostituito con il 160, trapianto di fegato, su ASL in entrambe le edizioni.
+- Anno ed edizione in `agent-context` e nel README esportato si leggono dai dati, non sono più scritti nel codice.
+- L'impronta della fonte passa dalla cache di Actions a un asset dell'ultima release: nella cache non si ritrovava mai, e ogni mese partiva l'estrazione completa. Si salva solo a estrazione riuscita.
+- L'estrazione si ferma se non trova parole chiave. Il 2026-12-01 era proseguita a vuoto; perché le pagine fossero senza link non è noto.
+
 ## 2026-08-11
 
 - **Vocabolario delle regioni, e comando `regioni`.** `attese --regione "emilia-romagna"` restituiva zero righe: la PNLA scrive `EMILIA ROMAGNA` senza trattino, il database `EMILIA-ROMAGNA`, ed entrambi i percorsi filtrano per sottostringa — un elenco vuoto con uscita 0 si leggeva come «nessun dato per quella regione». Nuovo modulo `regioni.py` con le 21 canoniche e la grafia PNLA accertata interrogando il cruscotto, non dedotta: `VALLE DAOSTA` perde l'apostrofo e le province autonome sono `PROV. AUTON.`, quindi una regola «trattino diventa spazio» avrebbe sbagliato tre casi su cinque. Risoluzione a scala: esatto, prefisso, sottostringa, somiglianza ≥ 0,9. Il fuzzy da solo sarebbe stato una regressione — `emilia` contro `EMILIA-ROMAGNA` vale 0,60 — quindi copre i refusi, non le abbreviazioni. Ambiguità (`provincia autonoma`) → uscita 1 con i candidati. `versione_schema` a 5.

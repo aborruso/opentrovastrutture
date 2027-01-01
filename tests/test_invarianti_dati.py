@@ -67,15 +67,17 @@ def test_unita_analisi_coerente_con_le_entita(con):
 
 
 def test_i_due_casi_noti(con):
-    """124 è su ospedali, 138 su ASL: la coppia che rende evidente la trappola.
+    """124 è su ospedali, 160 su ASL: la coppia che rende evidente la trappola.
 
     Sono entrambi di tipo `volume`, quindi il tipo non basta a distinguerli.
+    L'unità di un indicatore può cambiare da un'edizione del PNE all'altra: il 138
+    era su ASL nell'edizione 2025 ed è su ospedali nella 2026.
     """
     unita = dict(con.execute(
-        "select cod_indicatore, unita_analisi from indicatori where cod_indicatore in (124, 138)"
+        "select cod_indicatore, unita_analisi from indicatori where cod_indicatore in (124, 160)"
     ).fetchall())
     assert unita[124] == "ospedale"
-    assert unita[138] == "asl"
+    assert unita[160] == "asl"
 
 
 def test_coordinate_dentro_l_italia(con):
