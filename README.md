@@ -6,6 +6,29 @@ Risponde alla domanda **dove mi opero**: per una procedura ospedaliera, quali st
 
 I dati vengono dall'API pubblica `agenas/v1` del portale, che non è documentata. La documentazione ricostruita è in [`docs/api-agenas.md`](docs/api-agenas.md).
 
+## Agent quickstart
+
+Per iniziare con un agente AI, senza installare nulla prima, copia questo testo e incollalo nel tuo agente.
+
+```text
+Aiutami a usare opentrovastrutture (https://github.com/aborruso/opentrovastrutture), una CLI Python sui dati pubblici AGENAS: per una procedura ospedaliera dice quali strutture la eseguono, con quali volumi ed esiti, e come si contattano. Non prenota e non dice se c'è posto.
+
+Procedi così:
+1. Controlla se `opentrovastrutture --version` funziona. Se manca, chiedimi conferma e installalo con `uv tool install git+https://github.com/aborruso/opentrovastrutture`. Al primo uso scarica circa 2 MB di dati. Se c'è ma non riconosce `--version`, è una versione vecchia: proponimi `uv tool upgrade opentrovastrutture`.
+2. Leggi `opentrovastrutture --help` e `opentrovastrutture dove --help`.
+3. Fai una sola prova e mostrami il risultato reale: `opentrovastrutture dove "protesi anca" --da Bologna --limit 3`
+4. Chiedimi quale procedura mi interessa e da quale comune parto.
+
+Regole:
+- Gli indicatori con unità `asl` riguardano i residenti, non dicono dove ci si opera: non usarli per indicarmi una struttura.
+- Riporta insieme volumi ed esiti, con l'anno dei dati. Non dirmi qual è l'ospedale «migliore» e non darmi consigli clinici.
+- I tempi di attesa riguardano visite ed esami, non l'intervento.
+
+Mostrami i comandi usati, la fonte e i limiti. Se non puoi installare o eseguire, dimmi cosa è bloccato e dammi i comandi da lanciare a mano. Non inventare risultati e non dire di aver eseguito ciò che non hai eseguito. Rispondimi nella mia lingua.
+```
+
+La CLI si descrive anche da sola: `opentrovastrutture --help` per chi legge, `opentrovastrutture agent-context` in JSON per i programmi.
+
 ## Avvertenza importante
 
 Non tutti gli indicatori misurano la stessa cosa:
@@ -126,7 +149,7 @@ Non serve altro: al primo comando i dati vengono scaricati da soli, una volta, i
 
 Quei dati non arrivano dall'API di AGENAS ma dalle [release](https://github.com/aborruso/opentrovastrutture/releases) di questo repository, dove è pubblicato il risultato di un'estrazione già fatta: in Parquet l'intero dataset sta in poco più di due megabyte. L'estrazione completa richiede circa mezz'ora e un migliaio di richieste al server di AGENAS, e non ha senso moltiplicare quel carico per ogni installazione.
 
-`opentrovastrutture sync` riscarica i dati pubblicati quando ne esce una versione nuova.
+Per passare a una versione nuova dei dati: `opentrovastrutture sync`. Per aggiornare la CLI: `uv tool upgrade opentrovastrutture`. Per sapere quale versione è installata: `opentrovastrutture --version`.
 
 Per rifare l'estrazione dalla fonte — serve solo per aggiornare i dati pubblicati:
 

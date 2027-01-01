@@ -4,7 +4,7 @@ description: Trova dove farsi operare in Italia per una procedura ospedaliera, c
 license: MIT
 compatibility: Richiede la CLI opentrovastrutture (uv tool install git+https://github.com/aborruso/opentrovastrutture) e accesso a internet al primo uso
 metadata:
-  fonte: AGENAS — Trova Strutture (PNE ed. 2025) e Piattaforma Nazionale Liste di Attesa
+  fonte: AGENAS — Trova Strutture (Programma Nazionale Esiti) e Piattaforma Nazionale Liste di Attesa
   progetto: https://github.com/aborruso/opentrovastrutture
 ---
 
@@ -12,7 +12,14 @@ metadata:
 
 Questa skill guida l'uso della CLI `opentrovastrutture`, che interroga i dati del Programma Nazionale Esiti pubblicati da AGENAS: per ogni procedura ospedaliera, quali strutture la eseguono, quante ne fanno all'anno, con quali esiti rispetto alla media nazionale, dove sono e come si contattano.
 
-Se la CLI non è installata: `uv tool install git+https://github.com/aborruso/opentrovastrutture`. I dati si scaricano da soli al primo comando, in una decina di secondi.
+## Prima di tutto: la CLI c'è?
+
+1. Lancia `opentrovastrutture --version`. Se risponde con 0.2.0 o successiva, usala così com'è: non reinstallarla.
+2. Se l'opzione non esiste, la versione è precedente: proponi `uv tool upgrade opentrovastrutture` e aspetta conferma.
+3. Se il comando manca, chiedi conferma e installa con `uv tool install git+https://github.com/aborruso/opentrovastrutture`, poi ripeti il controllo. I dati si scaricano da soli al primo comando, in una decina di secondi.
+4. Leggi `opentrovastrutture --help`; per un comando solo, `opentrovastrutture agent-context <comando>`.
+
+Se non puoi installare o eseguire comandi, fermati: spiega cosa manca e dai i comandi da lanciare a mano. Non sostituire i risultati con dati a memoria.
 
 ## La regola che non si può violare
 

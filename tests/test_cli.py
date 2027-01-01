@@ -94,14 +94,14 @@ def test_agent_context_descrive_i_campi():
     r = esegui("-o", "json", "agent-context")
     assert r.exit_code == 0
     ctx = json.loads(r.stdout)
-    assert ctx["versione_schema"] == 5
+    assert ctx["versione_schema"] == 6
     assert "PNE (edizione" in ctx["anno_riferimento"]
     assert "valore" in ctx["campi"] and "valore_italia" in ctx["campi"]
     assert "pct_telefono" in ctx["campi"] and "territorio" in ctx["campi"]
     assert "link_prenotazioni" in ctx["campi"]
     assert any("direzione_desiderata" in regola for regola in ctx["regole_lettura"])
     # i tre codici di uscita sono un contratto: vanno dichiarati dove l'agente li cerca
-    assert set(ctx["codici_uscita"]) == {"0", "1", "2"}
+    assert set(ctx["codici_uscita"]) == {"0", "1", "2", "10"}
 
 
 def test_dove_si_ferma_se_la_prestazione_e_misurata_per_asl():

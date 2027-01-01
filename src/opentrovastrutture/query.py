@@ -137,7 +137,7 @@ def strutture_vicine(con, cod_indicatore: int, lat: float, lon: float,
                s.is_pubblico, s.indirizzo, s.link_cup, s.link_prenotazioni
         from misure m join strutture s using (cod_agenas)
         where {' and '.join(filtri)} and {dist} <= {float(entro_km)}
-        order by km
+        order by {dist}, s.cod_agenas, m.cod_istituto
     """
     if limit:
         sql += f" limit {int(limit)}"

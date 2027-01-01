@@ -5,9 +5,11 @@ output su stdout in tabella, JSON o CSV; avvisi e diagnostica su stderr.
 from __future__ import annotations
 
 import csv
+import inspect
 import json
 import sys
 from enum import StrEnum
+from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated
 
@@ -21,8 +23,38 @@ from . import regioni as reg
 app = typer.Typer(
     add_completion=False,
     no_args_is_help=True,
-    help="Dati di Trova Strutture (AGENAS): dove si eroga una procedura ospedaliera, "
-         "con quali volumi ed esiti, e come si contatta la struttura.",
+    rich_markup_mode=None,  # testo semplice: resta intero anche in una pipe
+    help="""Dati di Trova Strutture (AGENAS): dove si eroga una procedura ospedaliera,
+    con quali volumi ed esiti, e come si contatta la struttura. Non prenota e non
+    dice se c'è posto. Non ufficiale.
+
+    \b
+    Da dove partire:
+      1. opentrovastrutture dove "protesi anca" --da Bologna --limit 3
+      2. se la prestazione è ambigua: opentrovastrutture cerca "tumore polmone"
+         e poi: opentrovastrutture vicino Bologna -i <cod_indicatore>
+      3. contatti: opentrovastrutture struttura <cod_agenas>
+
+    \b
+    Per un agente o un programma:
+      opentrovastrutture agent-context --indice     elenco dei comandi, in JSON
+      opentrovastrutture agent-context <comando>    un comando solo
+      opentrovastrutture agent-context              tutto, con il significato dei campi
+
+    \b
+    Output: -o va PRIMA del comando (opentrovastrutture -o json dove ...).
+      Dati su stdout, avvisi su stderr. La tabella nasconde alcune colonne:
+      json e csv le danno tutte.
+
+    \b
+    Codici di uscita:
+      0  risposta valida, anche vuota
+      1  non posso rispondere come chiesto: il motivo è su stderr
+      2  uso non valido, oppure dati o servizio non raggiungibili
+
+    Dati: al primo uso scarica circa 2 MB da GitHub, poi lavora senza rete; solo
+    'attese' e 'vicino --attese' interrogano un servizio remoto. Non servono
+    chiavi. 'sync' li aggiorna.""",
 )
 err = Console(stderr=True)
 out = Console()
@@ -164,9 +196,18 @@ def _con(db: Path | None = None):
     return q.connetti(destinazione)
 
 
+def _versione(mostra: bool) -> None:
+    if mostra:
+        print(f"opentrovastrutture {version('opentrovastrutture')}")
+        raise typer.Exit()
+
+
 @app.callback()
 def principale(
-    formato: Annotated[Formato, typer.Option("--output", "-o", help="Formato di output")] = Formato.table,
+    formato: Annotated[Formato, typer.Option("--output", "-o",
+        help="Formato di output; va prima del comando")] = Formato.table,
+    versione: Annotated[bool, typer.Option("--version", callback=_versione, is_eager=True,
+        help="Mostra la versione ed esce")] = False,
 ) -> None:
     _stato["formato"] = formato
 
@@ -175,11 +216,22 @@ def principale(
 def cerca(
     testo: Annotated[str, typer.Argument(help="Parte del nome della prestazione, es. 'protesi anca'")],
     unita: Annotated[Unita, typer.Option(help="Unità di analisi dell'indicatore")] = Unita.ospedale,
-    tipo: Annotated[str | None, typer.Option(help="volume | tasso | tempo_medio | info_agg")] = None,
+    tipo: Annotated[str | None, typer.Option(
+        help="Tipo di indicatore: volume, tasso, tempo_medio, info_agg")] = None,
     tutti: Annotated[bool, typer.Option("--tutti",
         help="Includi gli info_agg: descrivono le reti cliniche, non misurano nulla")] = False,
 ) -> None:
-    """Cerca gli indicatori disponibili per una prestazione."""
+    """Cerca gli indicatori disponibili per una prestazione.
+
+    Tutte le parole devono comparire nel nome, in qualunque ordine. Il
+    cod_indicatore trovato serve a 'vicino' e a 'strutture'. Esce con 1 se la
+    prestazione è misurata solo per ASL di residenza.
+
+    \b
+    Esempi:
+      opentrovastrutture cerca "protesi anca"
+      opentrovastrutture -o json cerca "parto cesareo" --tipo volume
+    """
     con = _con()
     filtro = None if unita == Unita.tutte else unita.value
     righe, colonne = q.cerca_indicatori(con, testo, unita=filtro, tipo=tipo, con_info_agg=tutti)
@@ -206,7 +258,16 @@ def strutture(
     solo_pubbliche: Annotated[bool, typer.Option("--solo-pubbliche", help="Escludi le private accreditate")] = False,
     limite: Annotated[int | None, typer.Option("--limit", help="Numero massimo di righe")] = None,
 ) -> None:
-    """Strutture che erogano la prestazione, ordinate per volume decrescente."""
+    """Strutture che erogano la prestazione, ordinate per valore decrescente.
+
+    Con un indicatore di esito (tipo tasso) in cima ci sono i valori più alti, che
+    possono essere i peggiori. Senza --limit restituisce tutte le strutture.
+
+    \b
+    Esempi:
+      opentrovastrutture strutture 124 --limit 20
+      opentrovastrutture -o csv strutture 124 --regione sicilia
+    """
     con = _con()
     info = con.execute(
         "select descrizione, unita_analisi, tipo, anno from indicatori where cod_indicatore = ?",
@@ -227,12 +288,21 @@ def vicino(
     comune: Annotated[str, typer.Argument(help="Comune di partenza")],
     cod_indicatore: Annotated[int, typer.Option("--indicatore", "-i", help="Codice indicatore (da `cerca`)")],
     entro: Annotated[float, typer.Option(help="Raggio in chilometri")] = 50,
-    solo_pubbliche: Annotated[bool, typer.Option("--solo-pubbliche")] = False,
-    limite: Annotated[int | None, typer.Option("--limit")] = None,
+    solo_pubbliche: Annotated[bool, typer.Option("--solo-pubbliche", help="Escludi le private accreditate")] = False,
+    limite: Annotated[int | None, typer.Option("--limit", help="Numero massimo di righe")] = None,
     con_attese: Annotated[bool, typer.Option("--attese",
         help="Aggiungi i dati di attesa della PNLA, dove esistono")] = False,
 ) -> None:
-    """Strutture entro un raggio dal comune indicato, ordinate per distanza."""
+    """Strutture entro un raggio dal comune indicato, ordinate per distanza.
+
+    La distanza è in linea d'aria. Se il nome del comune è ambiguo esce con 1 ed
+    elenca i codici ISTAT, da usare al posto del nome.
+
+    \b
+    Esempi:
+      opentrovastrutture vicino Bagheria -i 124 --entro 40
+      opentrovastrutture -o json vicino 082006 -i 124 --limit 5
+    """
     con = _con()
     comuni = q.risolvi_comune(con, comune)
     if not comuni:
@@ -307,13 +377,20 @@ def dove(
     prestazione: Annotated[str, typer.Argument(help="La prestazione, a parole: 'protesi anca'")],
     da: Annotated[str, typer.Option("--da", help="Comune di partenza (nome o codice ISTAT)")],
     entro: Annotated[float | None, typer.Option(help="Raggio in km; se omesso parte da 30 e allarga")] = None,
-    solo_pubbliche: Annotated[bool, typer.Option("--solo-pubbliche")] = False,
-    limite: Annotated[int, typer.Option("--limit")] = 10,
+    solo_pubbliche: Annotated[bool, typer.Option("--solo-pubbliche", help="Escludi le private accreditate")] = False,
+    limite: Annotated[int, typer.Option("--limit", help="Numero massimo di righe")] = 10,
 ) -> None:
     """Dove farsi operare: dalla prestazione alle strutture, in un comando solo.
 
     Sceglie da sé l'indicatore giusto, allarga il raggio se i risultati sono
-    pochi, e affianca ai volumi gli esiti con il riferimento nazionale.
+    pochi, e affianca ai volumi gli esiti con il riferimento nazionale. Esce con
+    1 se la prestazione o il comune sono ambigui, elencando le alternative, e se
+    la prestazione è misurata solo per ASL di residenza.
+
+    \b
+    Esempi:
+      opentrovastrutture dove "protesi anca" --da Bologna --limit 3
+      opentrovastrutture -o json dove "protesi anca" --da Palermo --entro 60
     """
     con = _con()
 
@@ -377,7 +454,15 @@ def struttura(
     cod_agenas: Annotated[int, typer.Argument(help="Codice AGENAS della struttura")],
     prestazioni: Annotated[bool, typer.Option("--prestazioni", help="Elenca le prestazioni erogate")] = False,
 ) -> None:
-    """Scheda della struttura: anagrafica, contatti, CUP, liste di attesa."""
+    """Scheda della struttura: anagrafica, contatti, CUP, liste di attesa.
+
+    Il cod_agenas si trova nell'output di 'dove', 'vicino' e 'strutture'.
+
+    \b
+    Esempi:
+      opentrovastrutture struttura 1729
+      opentrovastrutture -o json struttura 1729 --prestazioni
+    """
     con = _con()
     if prestazioni:
         righe, colonne = q.prestazioni_di_struttura(con, cod_agenas)
@@ -407,7 +492,12 @@ def distretti(
     comune: Annotated[str | None, typer.Option(help="Filtra per comune o indirizzo")] = None,
     regione: Annotated[str | None, typer.Option(help="Filtra per regione")] = None,
 ) -> None:
-    """Distretti sanitari: la porta d'accesso all'assistenza territoriale."""
+    """Distretti sanitari: la porta d'accesso all'assistenza territoriale.
+
+    \b
+    Esempio:
+      opentrovastrutture distretti --regione puglia
+    """
     con = _con()
     righe, colonne = q.distretti(con, comune, _regione(regione))
     _emetti(righe, colonne, "Distretti sanitari",
@@ -417,12 +507,21 @@ def distretti(
 @app.command()
 def territoriale(
     tipo: Annotated[str | None, typer.Option(help="Tipo struttura, es. 'residenziale', 'hospice'")] = None,
-    regione: Annotated[str | None, typer.Option()] = None,
-    comune: Annotated[str | None, typer.Option()] = None,
+    regione: Annotated[str | None, typer.Option(help="Filtra per regione")] = None,
+    comune: Annotated[str | None, typer.Option(help="Filtra per comune")] = None,
     elenca_tipi: Annotated[bool, typer.Option("--tipi", help="Mostra i tipi disponibili")] = False,
-    limite: Annotated[int | None, typer.Option("--limit")] = None,
+    limite: Annotated[int | None, typer.Option("--limit", help="Numero massimo di righe")] = None,
 ) -> None:
-    """Strutture dell'assistenza territoriale: RSA, hospice, consultori, SerD."""
+    """Strutture dell'assistenza territoriale: RSA, hospice, consultori, SerD.
+
+    Con --tipi elenca i tipi e ignora gli altri filtri. Senza filtri né --limit
+    restituisce oltre 10.000 righe.
+
+    \b
+    Esempi:
+      opentrovastrutture territoriale --tipi
+      opentrovastrutture territoriale --tipo hospice --regione lazio
+    """
     con = _con()
     if elenca_tipi:
         righe, colonne = q.tipi_territoriali(con)
@@ -476,18 +575,124 @@ def _edizione(con) -> tuple[str, str]:
     """).fetchone()
 
 
+VERSIONE_SCHEMA = 6
+
+SOLO_PRIMO_USO = {"rete": "solo al primo uso, per scaricare i dati", "scrive": "solo al primo uso, il database locale"}
+NESSUN_EFFETTO = {"rete": "no", "scrive": "no"}
+
+# ciò che la definizione dei comandi non sa dire; un test controlla che ci siano tutti
+EFFETTI = {
+    **dict.fromkeys(("cerca", "strutture", "dove", "struttura", "distretti", "territoriale",
+                     "copertura", "regioni"), SOLO_PRIMO_USO),
+    "vicino": {**SOLO_PRIMO_USO, "rete": "al primo uso; con --attese anche il cruscotto PNLA"},
+    "agent-context": NESSUN_EFFETTO,
+    "attese": {"rete": "sempre, il cruscotto PNLA", "scrive": "no"},
+    "esporta": {"rete": "al primo uso, per i dati e per l'estensione spatial di DuckDB",
+                "scrive": "CSV, Parquet, GeoJSON e README nella cartella --in, sovrascrivendo"},
+    "controlla-fonte": {"rete": "una decina di richieste ad AGENAS", "scrive": "il file --stato"},
+    "sync": {"rete": "scarica circa 2 MB; con --da-api circa 1.400 richieste ad AGENAS in mezz'ora",
+             "scrive": "sostituisce il database"},
+}
+
+CODICI_USCITA = {
+    "0": "risposta valida, anche se vuota: nulla corrisponde a quanto chiesto",
+    "1": "non posso rispondere come chiesto: prestazione misurata solo a unità ASL, "
+         "testo o comune ambigui, comune o indicatore o struttura inesistenti. "
+         "Il motivo è sempre su stderr",
+    "2": "uso non valido (comando, opzione o valore), oppure guasto: database non disponibile "
+         "e non scaricabile, cruscotto PNLA irraggiungibile",
+    "10": "solo controlla-fonte: la fonte è cambiata, serve una nuova estrazione",
+}
+
+
+def _parametri(comando) -> list[dict]:
+    """Argomenti e opzioni come dati, letti dalla stessa definizione che genera l'help."""
+    fuori = []
+    for p in comando.params:
+        if p.name == "help":
+            continue
+        voce = {
+            "nome": p.name if p.param_type_name == "argument" else p.opts[0],
+            "genere": "argomento" if p.param_type_name == "argument" else "opzione",
+            "tipo": p.type.name,
+            "obbligatorio": p.required,
+            "descrizione": p.help,
+        }
+        if len(p.opts) > 1:
+            voce["alias"] = p.opts[1:]
+        if p.default is not None:
+            voce["default"] = p.default if isinstance(p.default, bool | int | float) else str(p.default)
+        if valori := getattr(p.type, "choices", None):
+            voce["valori"] = [str(v) for v in valori]
+        fuori.append(voce)
+    return fuori
+
+
+def _descrivi(nome: str, comando) -> dict:
+    return {
+        "comando": nome,
+        "descrizione": inspect.cleandoc(comando.help).replace("\b\n", ""),
+        "parametri": _parametri(comando),
+        "effetti": EFFETTI[nome],
+    }
+
+
 @app.command("agent-context")
-def agent_context() -> None:
-    """Schema della CLI e semantica dei dati, per l'auto-orientamento di un agente."""
-    con = _con()
-    conteggi = {t: con.execute(f"select count(*) from {t}").fetchone()[0]
-                for t in ("strutture", "misure", "indicatori", "distretti", "territoriale", "comuni")}
-    unita = dict(con.execute("select unita_analisi, count(*) from indicatori group by 1").fetchall())
-    anno, fonte_pne = _edizione(con)
-    json.dump({
-        "versione_schema": 5,
+def agent_context(
+    comando: Annotated[str | None, typer.Argument(help="Descrivi solo questo comando")] = None,
+    indice: Annotated[bool, typer.Option("--indice", help="Solo nomi e riassunti dei comandi")] = False,
+) -> None:
+    """Descrizione della CLI e dei dati in JSON, per un agente o un programma.
+
+    Non usa la rete e non scarica nulla: se i dati non ci sono ancora, conteggi e
+    anno sono null. L'output è sempre JSON, qualunque sia -o. Con un comando
+    sconosciuto esce con 2. Se c'è <comando>, --indice è ignorato.
+
+    \b
+    Esempi:
+      opentrovastrutture agent-context --indice
+      opentrovastrutture agent-context dove
+    """
+    radice = typer.main.get_command(app)
+    testa = {"versione_cli": version("opentrovastrutture"), "versione_schema": VERSIONE_SCHEMA}
+    if comando is not None and comando not in radice.commands:
+        err.print(f"[red]comando «{comando}» inesistente.[/red] Disponibili: {', '.join(radice.commands)}")
+        raise typer.Exit(2)
+    if comando is not None:
+        contesto = {**testa, "opzioni_globali": _parametri(radice), "codici_uscita": CODICI_USCITA,
+                    **_descrivi(comando, radice.commands[comando])}
+    elif indice:
+        contesto = {**testa, "comandi": {n: c.help.strip().splitlines()[0] for n, c in radice.commands.items()}}
+    else:
+        contesto = {**testa, "opzioni_globali": _parametri(radice),
+                    "comandi": [_descrivi(n, c) for n, c in radice.commands.items()],
+                    **_contesto_dati()}
+    json.dump(contesto, sys.stdout, ensure_ascii=False, indent=1)
+    sys.stdout.write("\n")
+
+
+def _contesto_dati() -> dict:
+    """Semantica dei dati. Conteggi e anno solo se il database c'è già."""
+    conteggi = unita = anno = fonte_pne = None
+    try:
+        con = q.connetti()
+    except FileNotFoundError:
+        pass
+    else:
+        conteggi = {t: con.execute(f"select count(*) from {t}").fetchone()[0]
+                    for t in ("strutture", "misure", "indicatori", "distretti", "territoriale", "comuni")}
+        unita = dict(con.execute("select unita_analisi, count(*) from indicatori group by 1").fetchall())
+        anno, fonte_pne = _edizione(con)
+    return {
         "fonte": "API agenas/v1 di https://trovastrutture.agenas.it/",
-        "anno_riferimento": f"{anno}, {fonte_pne}",
+        "anno_riferimento": f"{anno}, {fonte_pne}" if anno else None,
+        "autenticazione": "nessuna",
+        "variabili_ambiente": {q.DB_ENV: "percorso del database, facoltativa"},
+        "vincoli_fra_opzioni": (
+            "nessuna combinazione è rifiutata. Alcune opzioni sono ignorate: con 'territoriale --tipi' "
+            "gli altri filtri, con 'agent-context <comando>' --indice, con 'sync --solo-build' --da-api, "
+            "con 'sync' da solo --raw e --geo. 'cerca --tipo' rende superfluo --tutti"
+        ),
         "ambito": "procedure ospedaliere e assistenza territoriale; NON specialistica ambulatoriale",
         "non_contiene": ["disponibilità di prenotazione", "tempi di attesa (solo link ai portali regionali)"],
         "conteggi": conteggi,
@@ -498,22 +703,7 @@ def agent_context() -> None:
             "vicino <comune> -i <cod_indicatore> --entro 50  → strutture ordinate per distanza",
             "struttura <cod_agenas>  → contatti, CUP, liste di attesa",
         ],
-        "altri_comandi": [
-            "regioni  → i 21 nomi di regione riconosciuti e la grafia usata dalla PNLA",
-            "copertura [--regione X]  → percentuale di strutture con telefono, CUP, "
-            "liste di attesa, coordinate e PEC, per regione o provincia",
-            "distretti [--comune X] [--regione X]  → distretti sanitari",
-            "territoriale [--tipi]  → RSA, hospice, consultori, SerD",
-            "attese --regione X --prestazione X  → tempi di attesa (PNLA)",
-        ],
-        "opzioni_globali": {"-o": ["table", "json", "csv"]},
-        "codici_uscita": {
-            "0": "risposta valida, anche se vuota: nulla corrisponde a quanto chiesto",
-            "1": "non posso rispondere come chiesto: prestazione misurata solo a unità ASL, "
-                 "testo o comune ambigui, comune o indicatore o struttura inesistenti. "
-                 "Il motivo è sempre su stderr",
-            "2": "guasto: database non disponibile e non scaricabile, cruscotto PNLA irraggiungibile",
-        },
+        "codici_uscita": CODICI_USCITA,
         "uscita_uno_non_e_un_errore_vuoto": (
             "un elenco vuoto con uscita 0 significa «nessuna struttura»; con uscita 1 significa "
             "«la prestazione c'è, ma misurata in un modo che non dice dove andare»: sono due "
@@ -531,7 +721,7 @@ def agent_context() -> None:
                     "(non misura nulla). In 'strutture' è invece il tipo di struttura",
             "unita_analisi": "ospedale = misura della struttura che opera; "
                              "asl = ospedalizzazione dei residenti dell'ASL (non dice dove ci si opera)",
-            "anno": f"anno di riferimento dei dati ({anno})",
+            "anno": "anno di riferimento dei dati, vedi anno_riferimento",
             "valore": "misura della struttura per l'indicatore: volume = interventi/anno; tasso = valore dell'esito",
             "valore_italia": "riferimento nazionale della stessa misura, per il confronto",
             "valore_riferimento": "valore di riferimento dell'indicatore",
@@ -580,7 +770,7 @@ def agent_context() -> None:
             "non dove ci si opera: mai usarlo per consigliare una struttura",
             "direzione_desiderata è inaffidabile: mortalità/riammissioni/revisioni/complicanze "
             "-> più basso meglio; percentuali di interventi tempestivi/appropriati e volumi -> più alto meglio",
-            f"i dati sono {fonte_pne}, anno {anno}, una sola misura per struttura: non c'è serie storica",
+            "una sola misura per struttura, dell'anno in anno_riferimento: non c'è serie storica",
             "attese (PNLA) riguarda la specialistica ambulatoriale, non le procedure ospedaliere: "
             "le colonne restano vuote quasi sempre, ed è corretto",
             "--regione accetta forme abbreviate e refusi: è risolto sul vocabolario "
@@ -589,8 +779,7 @@ def agent_context() -> None:
             "classe_tempo non va sommata a una soglia unica: il Piano nazionale "
             "fissa tempi diversi per priorità (10/30/120 giorni)",
         ],
-    }, sys.stdout, ensure_ascii=False, indent=1)
-    sys.stdout.write("\n")
+    }
 
 
 @app.command()
@@ -605,7 +794,14 @@ def attese(
     A differenza degli altri comandi non usa il database locale: interroga il
     cruscotto pubblico della PNLA, perché AGENAS non pubblica quei dati in
     alcun formato scaricabile. Riguarda la specialistica ambulatoriale, non le
-    procedure ospedaliere del resto dello strumento.
+    procedure ospedaliere del resto dello strumento. Restituisce prenotazioni per
+    classe di giorni, non la prima data libera. --limit è la finestra di righe
+    chiesta al cruscotto: se è basso, strutture presenti sembrano assenti.
+
+    \b
+    Esempi:
+      opentrovastrutture attese --regione lombardia --prestazione ecografica
+      opentrovastrutture -o json attese --struttura 190332
     """
     from .pnla import PnlaNonDisponibile, contesto, interroga
 
@@ -631,7 +827,14 @@ def attese(
 def esporta(
     cartella: Annotated[Path, typer.Option("--in", help="Cartella di destinazione")] = Path("data/pubblicati"),
 ) -> None:
-    """Esporta le tabelle in CSV e Parquet, più le strutture in GeoJSON."""
+    """Esporta le tabelle in CSV e Parquet, più le strutture in GeoJSON.
+
+    Scrive nella cartella indicata con --in e sovrascrive i file omonimi.
+
+    \b
+    Esempio:
+      opentrovastrutture esporta --in dati
+    """
     con = _con()
     cartella.mkdir(parents=True, exist_ok=True)
     from .dati import TABELLE as tabelle
@@ -724,7 +927,8 @@ def controlla_fonte(
     """Controlla con poche richieste se i dati di AGENAS sono cambiati.
 
     Esce con 0 se nulla è cambiato, con 10 se serve una nuova estrazione:
-    è il codice che il workflow settimanale usa per decidere.
+    è il codice che il workflow mensile usa per decidere. Scrive l'impronta nel
+    file indicato con --stato. Serve a chi mantiene i dati, non a chi li usa.
     """
     from .estrazione import impronta_fonte
 
@@ -746,28 +950,36 @@ def controlla_fonte(
 
 @app.command()
 def sync(
-    db: Annotated[Path, typer.Option(help="Database da generare")] = Path("data/out/trovastrutture.duckdb"),
+    db: Annotated[Path | None, typer.Option(
+        help="Database da generare; se omesso, quello usato dagli altri comandi "
+             "(con --da-api e --solo-build: data/out/trovastrutture.duckdb)")] = None,
     da_api: Annotated[bool, typer.Option("--da-api",
         help="Riestrai dall'API invece di scaricare i dati pubblicati")] = False,
-    raw: Annotated[Path, typer.Option(help="Cartella dei JSON grezzi (solo con --da-api)")] = Path("data/raw"),
-    geo: Annotated[Path, typer.Option(help="Cartella dei centroidi ISTAT (solo con --da-api)")] = Path("data/geo"),
+    raw: Annotated[Path, typer.Option(
+        help="Cartella dei JSON grezzi (con --da-api e --solo-build)")] = Path("data/raw"),
+    geo: Annotated[Path, typer.Option(
+        help="Cartella dei centroidi ISTAT (con --da-api e --solo-build)")] = Path("data/geo"),
     solo_build: Annotated[bool, typer.Option("--solo-build",
         help="Non riscaricare, ricostruisci dal grezzo locale")] = False,
 ) -> None:
-    """Prepara il database locale scaricando i dati già estratti (pochi secondi).
+    """Scarica gli ultimi dati pubblicati e ricostruisce il database (pochi secondi).
+
+    Riscarica sempre: è il comando per passare a una nuova edizione dei dati.
 
     Con --da-api rifà l'intera estrazione dall'API di AGENAS: circa mezz'ora e
     un migliaio di richieste al loro server. Serve solo per aggiornare i dati
-    pubblicati, non per usare lo strumento.
+    pubblicati, non per usare lo strumento. --solo-build prevale su --da-api.
     """
     from .build import costruisci, riepilogo
 
     if not da_api and not solo_build:
         from .dati import scarica_pubblicati
 
-        cartella = scarica_pubblicati(err.print)
-        _da_parquet(cartella, db)
+        cartella = scarica_pubblicati(err.print, forza=True)
+        _da_parquet(cartella, db or q.percorso_db())
         return
+
+    db = db or Path("data/out/trovastrutture.duckdb")
 
     if not solo_build:
         from .estrazione import centroidi_comuni, estrai
@@ -800,6 +1012,11 @@ def _da_parquet(cartella: Path, db: Path, riepiloga: bool = True) -> None:
     con.close()
     if riepiloga:
         err.print(f"[green]database pronto:[/green] {db}")
+
+
+# nell'help principale i riassunti lunghi verrebbero troncati con i puntini
+for _c in app.registered_commands:
+    _c.short_help = _c.callback.__doc__.strip().splitlines()[0]
 
 
 if __name__ == "__main__":

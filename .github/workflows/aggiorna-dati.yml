@@ -20,10 +20,24 @@ permissions:
   contents: write
 
 concurrency:
-  group: aggiorna-dati
+  group: aggiorna-dati-agenas   # nome cambiato il 2027-01-01: il precedente era tenuto da un lancio bloccato
   cancel-in-progress: false
 
 jobs:
+  # GitHub spegne i workflow programmati dopo 60 giorni senza attività nel repo.
+  # Riattivarlo via API a ogni esecuzione mensile riazzera il conteggio. Job a
+  # parte, così funziona anche se l'estrazione fallisce e il permesso resta qui.
+  resta-attivo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Riattiva il workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/aggiorna-dati.yml/enable"
+
   aggiorna:
     runs-on: ubuntu-latest
     timeout-minutes: 120
